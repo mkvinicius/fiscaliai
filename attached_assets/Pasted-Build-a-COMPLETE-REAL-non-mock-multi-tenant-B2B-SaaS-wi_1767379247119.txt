@@ -1,0 +1,162 @@
+Build a COMPLETE, REAL (non-mock) multi-tenant B2B SaaS with FRONTEND + BACKEND.
+Everything must be persisted in a database (no hardcoded lists). Must include login and access control.
+
+LANGUAGES
+UI with pt-BR, es, en (user can switch). Use English names for database fields/models.
+
+USERS & ROLES
+There are organizations (Org) with required CNPJ and type:
+- buyer (pays)
+- supplier (free)
+Users belong to orgs via Membership and have roles:
+
+Buyer roles:
+- buyer_owner (all, including billing)
+- buyer_admin (all except billing)
+- buyer_operator (inventory + RFQ + orders)
+- buyer_viewer (read-only)
+
+Supplier roles:
+- supplier_owner (all supplier features)
+- supplier_sales (quotes + orders + messages)
+- supplier_viewer (read-only)
+
+TENANT ISOLATION
+Users can only access data from orgs they belong to. No cross-org access.
+
+WHAT MUST BE SAVED IN DATABASE (PERSISTENCE)
+Save and load after logout/login:
+- Users, Orgs, Memberships, Settings (locale, currency)
+- Products, Inventory items, Stock movements, Reorder rules
+- RFQs, RFQ items, RFQ recipients status
+- Supplier quotes + quote items + quote terms
+- Comparison results (ranking runs)
+- Purchase orders + order items + status history
+- Messages + attachments metadata (files stored, metadata saved)
+- Notifications + audit logs
+- Referral codes + referral attribution
+- Subscription/invoices/commissions (billing stub)
+
+CORE FEATURES / BUSINESS RULES
+1) Inventory:
+- Buyer registers products.
+- Buyer registers stock movements: IN, OUT, ADJUST, COUNT.
+- System updates current stock quantity.
+- Buyer can set min_qty and target_qty (reorder rule).
+- System shows low-stock list when current_qty <= min_qty.
+- Forecast is simple moving average (optional).
+
+2) RFQ (quote request):
+- Buyer creates RFQ (title, due date) + line items (product, qty, unit, notes).
+- Buyer selects suppliers and sends RFQ.
+- Supplier receives RFQ in inbox + notification.
+- Supplier can respond by:
+  A) filling prices in the system
+  B) uploading CSV (validate + preview + confirm)
+  C) pasting text (WhatsApp style) (parse + preview + confirm)
+- After supplier submits, buyer sees quote.
+
+3) Compare/Rank:
+- Buyer selects weights (price, payment terms, lead time, freight).
+- System calculates best supplier per item and totals per supplier.
+- Buyer can recalculate when new quotes arrive.
+
+4) Award + Orders:
+- Buyer awards RFQ and creates purchase orders (one PO per supplier).
+- Supplier accepts/declines and updates status: accepted, in_delivery, delivered, canceled.
+- Status history must be stored.
+
+5) Messaging + Attachments:
+- Buyer and Supplier can chat in threads per relationship/RFQ/PO.
+- Users can attach files (PDF etc). Store file and save metadata in DB.
+
+6) Referral + Billing (stub ok):
+- Supplier has referral code/link.
+- Buyer signup can include referral_code:
+  - with referral_code: NO free trial; first paid invoice creates commission for supplier = invoice amount.
+  - without referral_code: first month free trial.
+- Use Stripe subscription model as integration stub (keys/webhooks later).
+
+PASTE TEXT PARSER (MVP)
+- Accept prices with comma/dot and currency symbols (R$, $).
+- Match RFQ items by sku_internal if present, else by normalized product name.
+- Always show preview table and require confirmation before applying.
+
+PREMIUM UI REQUIREMENTS (MANDATORY)
+This is a paid SaaS: UI must look premium (not simplistic).
+- Left sidebar + topbar shell
+- Light + Dark mode
+- KPI cards, charts, modern tables with filters, modals, toasts, empty states, skeleton loaders
+- Responsive for mobile (key flows)
+
+PAGES (CREATE ALL)
+Public:
+- / (landing), /pricing, /auth/login, /auth/signup, /auth/forgot
+
+Onboarding:
+- /onboarding/type (buyer vs supplier)
+- /onboarding/create-org (cnpj, names, currency, locale)
+- /onboarding/switch-org
+
+Buyer:
+- /app/buyer/dashboard (KPIs + charts + low stock + open RFQs + pending orders)
+- /app/buyer/analytics (CMV/Spend/RFQ performance/Forecast charts)
+- /app/buyer/products (list), /app/buyer/products/new, /app/buyer/products/:id
+- /app/buyer/movements (list), /app/buyer/movements/new
+- /app/buyer/reorder
+- /app/buyer/suppliers (list), /app/buyer/suppliers/:supplier_org_id
+- /app/buyer/rfqs (list), /app/buyer/rfqs/new, /app/buyer/rfqs/:id, /app/buyer/rfqs/:id/compare
+- /app/buyer/orders (list), /app/buyer/orders/:id
+- /app/buyer/messages (threads), /app/buyer/messages/:thread_id
+- /app/buyer/settings/org, /members, /evaluation, /notifications
+- /app/buyer/billing (owner only)
+- /app/buyer/audit
+
+Supplier:
+- /app/supplier/dashboard (KPIs + charts)
+- /app/supplier/analytics
+- /app/supplier/rfqs (inbox), /app/supplier/rfqs/:id
+- /app/supplier/rfqs/:id/respond (choose method)
+- /app/supplier/rfqs/:id/quote (manual)
+- /app/supplier/rfqs/:id/quote/csv
+- /app/supplier/rfqs/:id/quote/paste
+- /app/supplier/quotes (list)
+- /app/supplier/orders (list), /app/supplier/orders/:id
+- /app/supplier/customers (list), /app/supplier/customers/:buyer_org_id
+- /app/supplier/messages (threads), /app/supplier/messages/:thread_id
+- /app/supplier/referrals
+- /app/supplier/settings/org, /members, /notifications
+- /app/supplier/audit
+
+MINIMUM BUTTONS PER CORE SCREENS (NAV + ACTION)
+Buyer Dashboard:
+- Create RFQ → /app/buyer/rfqs/new
+- Add Movement → /app/buyer/movements/new
+- View Low Stock → /app/buyer/reorder
+
+RFQ New Wizard:
+- Save Draft (creates RFQ)
+- Send RFQ (creates recipients + notifications)
+
+RFQ Compare:
+- Recalculate (saves score run)
+- Award (creates POs, locks RFQ)
+
+Supplier RFQ Detail:
+- Respond (choose method)
+- Decline RFQ (save status)
+
+Supplier Quote:
+- Save Draft
+- Submit Quote
+
+Orders:
+- Buyer: Cancel Order
+- Supplier: Accept/Decline, Update Status
+
+Messages:
+- Send Message
+- Attach File
+
+DELIVERABLE
+Generate a working full-stack app with real DB persistence, auth, RBAC, tenant isolation, all pages above, and premium UI.
