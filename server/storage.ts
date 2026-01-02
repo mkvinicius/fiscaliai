@@ -3,7 +3,7 @@ import {
   users, orgs, userRoles, products, stockMovements, 
   rfqs, rfqItems, rfqInvites, quotes, quoteItems, 
   purchaseOrders, threads, messages,
-  supplierReferrals, referralRegistrations, commissionEntries,
+  supplierReferrals, referralRegistrations,
   type User, type InsertUser,
   type Org, type InsertOrg,
   type UserRole, type InsertUserRole,
@@ -18,8 +18,7 @@ import {
   type Thread, type InsertThread,
   type Message, type InsertMessage,
   type SupplierReferral, type InsertSupplierReferral,
-  type ReferralRegistration, type InsertReferralRegistration,
-  type CommissionEntry, type InsertCommissionEntry
+  type ReferralRegistration, type InsertReferralRegistration
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, and, desc, sql } from "drizzle-orm";
@@ -37,6 +36,7 @@ export interface IStorage {
   getOrgByStripeCustomerId(customerId: string): Promise<Org | undefined>;
   createOrg(org: InsertOrg): Promise<Org>;
   updateOrgStripe(id: string, customerId: string, plan: string, status: string): Promise<void>;
+  updateOrgFreeMonth(id: string, referralId: string): Promise<void>;
   
   // User Roles
   getUserRoles(userId: string): Promise<UserRole[]>;
@@ -112,13 +112,7 @@ export interface IStorage {
   getReferralRegistrationsByReferral(referralId: string): Promise<ReferralRegistration[]>;
   getReferralRegistrationByBuyer(buyerOrgId: string): Promise<ReferralRegistration | undefined>;
   createReferralRegistration(registration: InsertReferralRegistration): Promise<ReferralRegistration>;
-  
-  // Commission Entries
-  getCommissionEntry(id: string): Promise<CommissionEntry | undefined>;
-  getCommissionEntriesByReferral(referralId: string): Promise<CommissionEntry[]>;
-  createCommissionEntry(entry: InsertCommissionEntry): Promise<CommissionEntry>;
-  updateCommissionStatus(id: string, status: string, paidAt?: Date): Promise<void>;
-  getCommissionStats(referralId: string): Promise<{ pending: string; earned: string; paid: string; total: string }>;
+  creditReferralBonus(referralId: string, registrationId: string, amount: number): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -169,6 +163,13 @@ export class DatabaseStorage implements IStorage {
   async getOrgByStripeCustomerId(customerId: string): Promise<Org | undefined> {
     const [org] = await db.select().from(orgs).where(eq(orgs.stripeCustomerId, customerId));
     return org || undefined;
+  }
+
+  async updateOrgFreeMonth(id: string, referralId: string): Promise<void> {
+    await db.update(orgs).set({
+      hasFreeMonth: 'true',
+      referredByReferralId: referralId,
+    }).where(eq(orgs.id, id));
   }
 
   // ===== USER ROLES =====
@@ -452,46 +453,21 @@ export class DatabaseStorage implements IStorage {
     return newRegistration;
   }
 
-  // ===== COMMISSION ENTRIES =====
-  async getCommissionEntry(id: string): Promise<CommissionEntry | undefined> {
-    const [entry] = await db.select().from(commissionEntries).where(eq(commissionEntries.id, id));
-    return entry || undefined;
-  }
-
-  async getCommissionEntriesByReferral(referralId: string): Promise<CommissionEntry[]> {
-    return await db.select().from(commissionEntries)
-      .where(eq(commissionEntries.referralId, referralId))
-      .orderBy(desc(commissionEntries.createdAt));
-  }
-
-  async createCommissionEntry(entry: InsertCommissionEntry): Promise<CommissionEntry> {
-    const [newEntry] = await db.insert(commissionEntries).values(entry).returning();
-    return newEntry;
-  }
-
-  async updateCommissionStatus(id: string, status: string, paidAt?: Date): Promise<void> {
-    const updates: any = { status };
-    if (paidAt) updates.paidAt = paidAt;
-    await db.update(commissionEntries).set(updates).where(eq(commissionEntries.id, id));
-  }
-
-  async getCommissionStats(referralId: string): Promise<{ pending: string; earned: string; paid: string; total: string }> {
-    const entries = await db.select().from(commissionEntries).where(eq(commissionEntries.referralId, referralId));
+  async creditReferralBonus(referralId: string, registrationId: string, amount: number): Promise<void> {
+    // Update registration as credited
+    await db.update(referralRegistrations)
+      .set({ bonusCredited: 'true' })
+      .where(eq(referralRegistrations.id, registrationId));
     
-    let pending = 0, earned = 0, paid = 0;
-    for (const entry of entries) {
-      const amount = parseFloat(entry.commissionAmount || '0');
-      if (entry.status === 'pending') pending += amount;
-      else if (entry.status === 'earned') earned += amount;
-      else if (entry.status === 'paid') paid += amount;
+    // Add bonus to supplier's total credits
+    const [referral] = await db.select().from(supplierReferrals).where(eq(supplierReferrals.id, referralId));
+    if (referral) {
+      const currentCredits = parseFloat(referral.totalCredits || '0');
+      const newCredits = (currentCredits + amount).toFixed(2);
+      await db.update(supplierReferrals)
+        .set({ totalCredits: newCredits })
+        .where(eq(supplierReferrals.id, referralId));
     }
-    
-    return {
-      pending: pending.toFixed(2),
-      earned: earned.toFixed(2),
-      paid: paid.toFixed(2),
-      total: (pending + earned + paid).toFixed(2)
-    };
   }
 }
 

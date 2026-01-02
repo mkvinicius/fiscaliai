@@ -33,6 +33,8 @@ export const orgs = pgTable("orgs", {
   stripeCustomerId: text("stripe_customer_id"), // Stripe integration
   subscriptionPlan: text("subscription_plan"), // 'starter' | 'pro'
   subscriptionStatus: text("subscription_status"), // 'active' | 'canceled' | 'past_due'
+  hasFreeMonth: text("has_free_month").default('false'), // Buyer registered with referral code
+  referredByReferralId: varchar("referred_by_referral_id"), // Which referral code was used
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
@@ -280,8 +282,8 @@ export const supplierReferrals = pgTable("supplier_referrals", {
   supplierOrgId: varchar("supplier_org_id").notNull().references(() => orgs.id, { onDelete: "cascade" }),
   userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   code: text("code").notNull().unique(),
-  commissionRate: decimal("commission_rate", { precision: 5, scale: 2 }).notNull().default('5.00'), // % de comissão
   isActive: text("is_active").notNull().default('true'),
+  totalCredits: decimal("total_credits", { precision: 10, scale: 2 }).notNull().default('0.00'), // Total earned from referrals
   createdAt: timestamp("created_at").defaultNow().notNull(),
 }, (table) => ({
   supplierIdx: index("supplier_referrals_supplier_idx").on(table.supplierOrgId),
@@ -302,7 +304,8 @@ export const referralRegistrations = pgTable("referral_registrations", {
   referralId: varchar("referral_id").notNull().references(() => supplierReferrals.id, { onDelete: "cascade" }),
   buyerOrgId: varchar("buyer_org_id").notNull().references(() => orgs.id, { onDelete: "cascade" }),
   buyerUserId: varchar("buyer_user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-  status: text("status").notNull().default('active'), // 'active' | 'inactive'
+  bonusAmount: decimal("bonus_amount", { precision: 10, scale: 2 }).notNull().default('199.90'), // Amount credited to supplier
+  bonusCredited: text("bonus_credited").notNull().default('false'), // Whether bonus was credited to supplier
   registeredAt: timestamp("registered_at").defaultNow().notNull(),
 }, (table) => ({
   referralIdx: index("referral_registrations_referral_idx").on(table.referralId),
@@ -316,32 +319,6 @@ export const insertReferralRegistrationSchema = createInsertSchema(referralRegis
 
 export type InsertReferralRegistration = z.infer<typeof insertReferralRegistrationSchema>;
 export type ReferralRegistration = typeof referralRegistrations.$inferSelect;
-
-// ===== COMMISSION ENTRIES =====
-export const commissionEntries = pgTable("commission_entries", {
-  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  referralId: varchar("referral_id").notNull().references(() => supplierReferrals.id, { onDelete: "cascade" }),
-  referralRegistrationId: varchar("referral_registration_id").notNull().references(() => referralRegistrations.id, { onDelete: "cascade" }),
-  purchaseOrderId: varchar("purchase_order_id").notNull().references(() => purchaseOrders.id, { onDelete: "cascade" }),
-  orderAmount: decimal("order_amount", { precision: 10, scale: 2 }).notNull(),
-  commissionRate: decimal("commission_rate", { precision: 5, scale: 2 }).notNull(),
-  commissionAmount: decimal("commission_amount", { precision: 10, scale: 2 }).notNull(),
-  status: text("status").notNull().default('pending'), // 'pending' | 'earned' | 'paid'
-  paidAt: timestamp("paid_at"),
-  createdAt: timestamp("created_at").defaultNow().notNull(),
-}, (table) => ({
-  referralIdx: index("commission_entries_referral_idx").on(table.referralId),
-  statusIdx: index("commission_entries_status_idx").on(table.status),
-}));
-
-export const insertCommissionEntrySchema = createInsertSchema(commissionEntries).omit({
-  id: true,
-  createdAt: true,
-  paidAt: true,
-});
-
-export type InsertCommissionEntry = z.infer<typeof insertCommissionEntrySchema>;
-export type CommissionEntry = typeof commissionEntries.$inferSelect;
 
 // ===== RELATIONS =====
 export const usersRelations = relations(users, ({ many }) => ({
@@ -413,7 +390,6 @@ export const supplierReferralsRelations = relations(supplierReferrals, ({ one, m
     references: [users.id],
   }),
   registrations: many(referralRegistrations),
-  commissions: many(commissionEntries),
 }));
 
 export const referralRegistrationsRelations = relations(referralRegistrations, ({ one }) => ({
@@ -428,20 +404,5 @@ export const referralRegistrationsRelations = relations(referralRegistrations, (
   buyerUser: one(users, {
     fields: [referralRegistrations.buyerUserId],
     references: [users.id],
-  }),
-}));
-
-export const commissionEntriesRelations = relations(commissionEntries, ({ one }) => ({
-  referral: one(supplierReferrals, {
-    fields: [commissionEntries.referralId],
-    references: [supplierReferrals.id],
-  }),
-  registration: one(referralRegistrations, {
-    fields: [commissionEntries.referralRegistrationId],
-    references: [referralRegistrations.id],
-  }),
-  purchaseOrder: one(purchaseOrders, {
-    fields: [commissionEntries.purchaseOrderId],
-    references: [purchaseOrders.id],
   }),
 }));

@@ -99,14 +99,21 @@ export async function registerRoutes(
         role,
       });
 
-      // If buyer registered with referral code, create registration record
+      // If buyer registered with referral code, create registration record and mark free month
       if (referral && orgType === 'buyer') {
-        await storage.createReferralRegistration({
+        const registration = await storage.createReferralRegistration({
           referralId: referral.id,
           buyerOrgId: org.id,
           buyerUserId: user.id,
-          status: 'active',
+          bonusAmount: '199.90',
+          bonusCredited: 'false',
         });
+        
+        // Mark buyer org as having free month
+        await storage.updateOrgFreeMonth(org.id, referral.id);
+        
+        // Credit bonus to supplier (R$ 199,90)
+        await storage.creditReferralBonus(referral.id, registration.id, 199.90);
       }
 
       // If supplier, create their referral code automatically
@@ -116,8 +123,8 @@ export async function registerRoutes(
           supplierOrgId: org.id,
           userId: user.id,
           code,
-          commissionRate: '5.00',
           isActive: 'true',
+          totalCredits: '0.00',
         });
       }
 
@@ -517,27 +524,6 @@ export async function registerRoutes(
         status: 'pending',
       });
 
-      // Check if buyer was referred by a supplier and create commission entry
-      const referralRegistration = await storage.getReferralRegistrationByBuyer(user.currentOrgId);
-      if (referralRegistration && referralRegistration.status === 'active') {
-        const referral = await storage.getSupplierReferral(referralRegistration.referralId);
-        if (referral && referral.isActive === 'true') {
-          const rate = parseFloat(referral.commissionRate || '5');
-          const orderAmt = parseFloat(totalAmount.toString());
-          const commissionAmt = (orderAmt * rate / 100);
-          
-          await storage.createCommissionEntry({
-            referralId: referral.id,
-            referralRegistrationId: referralRegistration.id,
-            purchaseOrderId: order.id,
-            orderAmount: orderAmt.toFixed(2),
-            commissionRate: rate.toFixed(2),
-            commissionAmount: commissionAmt.toFixed(2),
-            status: 'pending',
-          });
-        }
-      }
-
       res.json(order);
     } catch (error) {
       console.error("Create order error:", error);
@@ -759,8 +745,8 @@ export async function registerRoutes(
           supplierOrgId: user.currentOrgId,
           userId: user.id,
           code,
-          commissionRate: '5.00',
           isActive: 'true',
+          totalCredits: '0.00',
         });
       }
 
@@ -835,8 +821,8 @@ export async function registerRoutes(
     }
   });
 
-  // Get commission entries
-  app.get("/api/referral/commissions", requireAuth, async (req, res) => {
+  // Get credits earned from referrals
+  app.get("/api/referral/credits", requireAuth, async (req, res) => {
     try {
       const user = req.user!;
       if (!user.currentOrgId) {
@@ -850,16 +836,16 @@ export async function registerRoutes(
 
       const referral = await storage.getSupplierReferralByUser(user.id, user.currentOrgId);
       if (!referral) {
-        return res.json({ entries: [], stats: { pending: '0.00', earned: '0.00', paid: '0.00', total: '0.00' } });
+        return res.json({ totalCredits: '0.00', bonusPerReferral: '199.90' });
       }
 
-      const entries = await storage.getCommissionEntriesByReferral(referral.id);
-      const stats = await storage.getCommissionStats(referral.id);
-
-      res.json({ entries, stats });
+      res.json({ 
+        totalCredits: referral.totalCredits || '0.00',
+        bonusPerReferral: '199.90',
+      });
     } catch (error) {
-      console.error("Get commissions error:", error);
-      res.status(500).json({ message: "Erro ao buscar comissões" });
+      console.error("Get credits error:", error);
+      res.status(500).json({ message: "Erro ao buscar créditos" });
     }
   });
 
