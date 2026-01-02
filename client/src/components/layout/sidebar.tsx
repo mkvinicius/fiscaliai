@@ -50,9 +50,9 @@ export function Sidebar() {
       <div className="p-6 border-b border-sidebar-border">
         <div className="flex items-center gap-2 font-display font-bold text-xl tracking-tight">
           <div className="w-8 h-8 rounded bg-primary flex items-center justify-center text-primary-foreground">
-            P
+            H
           </div>
-          ProcureFlow
+          Hub pedidos
         </div>
       </div>
 

@@ -10,9 +10,9 @@ export default function Landing() {
         <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between">
           <div className="flex items-center gap-2 font-display font-bold text-xl tracking-tight">
             <div className="w-8 h-8 rounded bg-primary flex items-center justify-center text-primary-foreground">
-              P
+              H
             </div>
-            ProcureFlow
+            Hub pedidos
           </div>
           
           <div className="flex items-center gap-4">

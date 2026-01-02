@@ -38,7 +38,7 @@ export default function Login() {
         <CardHeader className="space-y-1 text-center">
           <div className="flex justify-center mb-4">
             <div className="w-12 h-12 rounded bg-primary flex items-center justify-center text-primary-foreground font-bold text-xl">
-              P
+              H
             </div>
           </div>
           <CardTitle className="text-2xl font-display font-bold">Bem-vindo de volta</CardTitle>
