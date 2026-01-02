@@ -1,16 +1,500 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
+import { requireAuth, hashPassword } from "./auth";
+import passport from "passport";
+import { z } from "zod";
+import { insertUserSchema, insertOrgSchema, insertProductSchema, insertRfqSchema, insertQuoteSchema, insertPurchaseOrderSchema } from "@shared/schema";
+
+// Extended Express Request with user
+declare global {
+  namespace Express {
+    interface User {
+      id: string;
+      email: string;
+      name: string;
+      currentOrgId: string | null;
+      password: string;
+      createdAt: Date;
+    }
+  }
+}
 
 export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
-  // put application routes here
-  // prefix all routes with /api
+  
+  // ===== AUTHENTICATION =====
+  
+  // Register
+  app.post("/api/auth/register", async (req, res) => {
+    try {
+      const { email, password, name, orgName, cnpj, orgType } = req.body;
+      
+      // Validate input
+      if (!email || !password || !name || !orgName || !cnpj || !orgType) {
+        return res.status(400).json({ message: "Dados incompletos" });
+      }
 
-  // use storage to perform CRUD operations on the storage interface
-  // e.g. storage.insertUser(user) or storage.getUserByUsername(username)
+      // Check if user exists
+      const existingUser = await storage.getUserByEmail(email);
+      if (existingUser) {
+        return res.status(400).json({ message: "Email já cadastrado" });
+      }
+
+      // Check if CNPJ exists
+      const existingOrg = await storage.getOrgByCnpj(cnpj);
+      if (existingOrg) {
+        return res.status(400).json({ message: "CNPJ já cadastrado" });
+      }
+
+      // Hash password
+      const hashedPassword = await hashPassword(password);
+
+      // Create organization
+      const org = await storage.createOrg({
+        name: orgName,
+        cnpj,
+        type: orgType,
+        currency: 'BRL',
+        locale: 'pt-BR',
+      });
+
+      // Create user
+      const user = await storage.createUser({
+        email,
+        password: hashedPassword,
+        name,
+        currentOrgId: org.id,
+      });
+
+      // Create user role
+      const role = orgType === 'buyer' ? 'buyer_owner' : 'supplier_owner';
+      await storage.createUserRole({
+        userId: user.id,
+        orgId: org.id,
+        role,
+      });
+
+      // Auto-login after registration
+      req.login(user, (err) => {
+        if (err) {
+          return res.status(500).json({ message: "Erro ao fazer login" });
+        }
+        
+        const userResponse = {
+          id: user.id,
+          email: user.email,
+          name: user.name,
+          currentOrgId: user.currentOrgId,
+          roles: { [org.id]: role },
+        };
+
+        res.json({ user: userResponse, org });
+      });
+    } catch (error) {
+      console.error("Registration error:", error);
+      res.status(500).json({ message: "Erro ao registrar usuário" });
+    }
+  });
+
+  // Login
+  app.post("/api/auth/login", (req, res, next) => {
+    passport.authenticate("local", (err: any, user: Express.User, info: any) => {
+      if (err) {
+        return res.status(500).json({ message: "Erro no servidor" });
+      }
+      if (!user) {
+        return res.status(401).json({ message: info?.message || "Credenciais inválidas" });
+      }
+
+      req.login(user, async (err) => {
+        if (err) {
+          return res.status(500).json({ message: "Erro ao fazer login" });
+        }
+
+        // Get user roles
+        const roles = await storage.getUserRoles(user.id);
+        const rolesMap = roles.reduce((acc, role) => {
+          acc[role.orgId] = role.role;
+          return acc;
+        }, {} as Record<string, string>);
+
+        // Get current org
+        const org = user.currentOrgId ? await storage.getOrg(user.currentOrgId) : null;
+
+        const userResponse = {
+          id: user.id,
+          email: user.email,
+          name: user.name,
+          currentOrgId: user.currentOrgId,
+          roles: rolesMap,
+        };
+
+        res.json({ user: userResponse, org });
+      });
+    })(req, res, next);
+  });
+
+  // Logout
+  app.post("/api/auth/logout", (req, res) => {
+    req.logout((err) => {
+      if (err) {
+        return res.status(500).json({ message: "Erro ao fazer logout" });
+      }
+      res.json({ message: "Logout realizado" });
+    });
+  });
+
+  // Get current user
+  app.get("/api/auth/me", requireAuth, async (req, res) => {
+    const user = req.user!;
+    
+    const roles = await storage.getUserRoles(user.id);
+    const rolesMap = roles.reduce((acc, role) => {
+      acc[role.orgId] = role.role;
+      return acc;
+    }, {} as Record<string, string>);
+
+    const org = user.currentOrgId ? await storage.getOrg(user.currentOrgId) : null;
+
+    const userResponse = {
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      currentOrgId: user.currentOrgId,
+      roles: rolesMap,
+    };
+
+    res.json({ user: userResponse, org });
+  });
+
+  // Switch organization
+  app.post("/api/auth/switch-org/:orgId", requireAuth, async (req, res) => {
+    const { orgId } = req.params;
+    const user = req.user!;
+
+    // Check if user has access to this org
+    const roles = await storage.getUserRoles(user.id);
+    const hasAccess = roles.some(r => r.orgId === orgId);
+
+    if (!hasAccess) {
+      return res.status(403).json({ message: "Acesso negado" });
+    }
+
+    await storage.updateUserCurrentOrg(user.id, orgId);
+    const org = await storage.getOrg(orgId);
+
+    res.json({ org });
+  });
+
+  // ===== PRODUCTS =====
+  
+  app.get("/api/products", requireAuth, async (req, res) => {
+    const user = req.user!;
+    if (!user.currentOrgId) {
+      return res.status(400).json({ message: "Nenhuma organização selecionada" });
+    }
+
+    const products = await storage.getProductsByOrg(user.currentOrgId);
+    res.json(products);
+  });
+
+  app.post("/api/products", requireAuth, async (req, res) => {
+    try {
+      const user = req.user!;
+      if (!user.currentOrgId) {
+        return res.status(400).json({ message: "Nenhuma organização selecionada" });
+      }
+
+      const productData = insertProductSchema.parse({
+        ...req.body,
+        orgId: user.currentOrgId,
+      });
+
+      // Check SKU duplication
+      const skuExists = await storage.checkSkuExists(user.currentOrgId, productData.sku);
+      if (skuExists) {
+        return res.status(400).json({ message: "SKU já existe nesta organização" });
+      }
+
+      const product = await storage.createProduct(productData);
+      res.json(product);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Dados inválidos", errors: error.errors });
+      }
+      console.error("Create product error:", error);
+      res.status(500).json({ message: "Erro ao criar produto" });
+    }
+  });
+
+  app.patch("/api/products/:id", requireAuth, async (req, res) => {
+    try {
+      const user = req.user!;
+      const { id } = req.params;
+
+      const product = await storage.getProduct(id);
+      if (!product || product.orgId !== user.currentOrgId) {
+        return res.status(404).json({ message: "Produto não encontrado" });
+      }
+
+      // Check SKU duplication if SKU is being changed
+      if (req.body.sku && req.body.sku !== product.sku) {
+        const skuExists = await storage.checkSkuExists(user.currentOrgId, req.body.sku, id);
+        if (skuExists) {
+          return res.status(400).json({ message: "SKU já existe nesta organização" });
+        }
+      }
+
+      const updated = await storage.updateProduct(id, req.body);
+      res.json(updated);
+    } catch (error) {
+      console.error("Update product error:", error);
+      res.status(500).json({ message: "Erro ao atualizar produto" });
+    }
+  });
+
+  app.delete("/api/products/:id", requireAuth, async (req, res) => {
+    const user = req.user!;
+    const { id } = req.params;
+
+    const product = await storage.getProduct(id);
+    if (!product || product.orgId !== user.currentOrgId) {
+      return res.status(404).json({ message: "Produto não encontrado" });
+    }
+
+    await storage.deleteProduct(id);
+    res.json({ message: "Produto deletado" });
+  });
+
+  // ===== RFQs =====
+  
+  app.get("/api/rfqs", requireAuth, async (req, res) => {
+    const user = req.user!;
+    if (!user.currentOrgId) {
+      return res.status(400).json({ message: "Nenhuma organização selecionada" });
+    }
+
+    const rfqs = await storage.getRfqsByOrg(user.currentOrgId);
+    res.json(rfqs);
+  });
+
+  app.get("/api/rfqs/:id", requireAuth, async (req, res) => {
+    const { id } = req.params;
+    const rfq = await storage.getRfq(id);
+    
+    if (!rfq) {
+      return res.status(404).json({ message: "RFQ não encontrada" });
+    }
+
+    // Get items and invites
+    const items = await storage.getRfqItems(id);
+    const invites = await storage.getRfqInvites(id);
+
+    res.json({ ...rfq, items, invites });
+  });
+
+  app.post("/api/rfqs", requireAuth, async (req, res) => {
+    try {
+      const user = req.user!;
+      if (!user.currentOrgId) {
+        return res.status(400).json({ message: "Nenhuma organização selecionada" });
+      }
+
+      const { title, dueDate, items, supplierIds } = req.body;
+
+      // Create RFQ
+      const rfq = await storage.createRfq({
+        orgId: user.currentOrgId,
+        title,
+        dueDate: new Date(dueDate),
+        status: 'draft',
+      });
+
+      // Create items
+      for (const item of items) {
+        await storage.createRfqItem({
+          rfqId: rfq.id,
+          productId: item.productId,
+          quantity: item.quantity,
+          unit: item.unit,
+          notes: item.notes,
+        });
+      }
+
+      // Create invites if supplierIds provided
+      if (supplierIds && supplierIds.length > 0) {
+        for (const supplierId of supplierIds) {
+          await storage.createRfqInvite({
+            rfqId: rfq.id,
+            supplierOrgId: supplierId,
+            status: 'pending',
+          });
+        }
+      }
+
+      res.json(rfq);
+    } catch (error) {
+      console.error("Create RFQ error:", error);
+      res.status(500).json({ message: "Erro ao criar RFQ" });
+    }
+  });
+
+  app.patch("/api/rfqs/:id/status", requireAuth, async (req, res) => {
+    const { id } = req.params;
+    const { status } = req.body;
+
+    await storage.updateRfqStatus(id, status);
+    res.json({ message: "Status atualizado" });
+  });
+
+  // ===== QUOTES =====
+  
+  app.get("/api/quotes/rfq/:rfqId", requireAuth, async (req, res) => {
+    const { rfqId } = req.params;
+    const quotes = await storage.getQuotesByRfq(rfqId);
+    
+    // Get items for each quote
+    const quotesWithItems = await Promise.all(
+      quotes.map(async (quote) => {
+        const items = await storage.getQuoteItems(quote.id);
+        return { ...quote, items };
+      })
+    );
+
+    res.json(quotesWithItems);
+  });
+
+  app.post("/api/quotes", requireAuth, async (req, res) => {
+    try {
+      const user = req.user!;
+      if (!user.currentOrgId) {
+        return res.status(400).json({ message: "Nenhuma organização selecionada" });
+      }
+
+      const { rfqId, items, paymentTerms, freightCost } = req.body;
+
+      // Calculate total
+      const totalAmount = items.reduce((sum: number, item: any) => {
+        return sum + (parseFloat(item.price) * item.quantity);
+      }, 0) + (freightCost || 0);
+
+      // Create quote
+      const quote = await storage.createQuote({
+        rfqId,
+        supplierOrgId: user.currentOrgId,
+        status: 'draft',
+        totalAmount: totalAmount.toString(),
+        paymentTerms,
+        freightCost: freightCost?.toString(),
+      });
+
+      // Create items
+      for (const item of items) {
+        await storage.createQuoteItem({
+          quoteId: quote.id,
+          rfqItemId: item.rfqItemId,
+          price: item.price.toString(),
+          leadTime: item.leadTime,
+          notes: item.notes,
+        });
+      }
+
+      res.json(quote);
+    } catch (error) {
+      console.error("Create quote error:", error);
+      res.status(500).json({ message: "Erro ao criar cotação" });
+    }
+  });
+
+  app.patch("/api/quotes/:id/submit", requireAuth, async (req, res) => {
+    const { id } = req.params;
+    await storage.updateQuoteStatus(id, 'submitted', new Date());
+    
+    // Update invite status
+    const quote = await storage.getQuote(id);
+    if (quote) {
+      const invites = await storage.getRfqInvites(quote.rfqId);
+      const invite = invites.find(inv => inv.supplierOrgId === quote.supplierOrgId);
+      if (invite) {
+        await storage.updateInviteStatus(invite.id, 'quoted');
+      }
+    }
+
+    res.json({ message: "Cotação enviada" });
+  });
+
+  // ===== PURCHASE ORDERS =====
+  
+  app.get("/api/orders", requireAuth, async (req, res) => {
+    const user = req.user!;
+    if (!user.currentOrgId) {
+      return res.status(400).json({ message: "Nenhuma organização selecionada" });
+    }
+
+    // Check org type
+    const org = await storage.getOrg(user.currentOrgId);
+    const orders = org?.type === 'buyer' 
+      ? await storage.getPurchaseOrdersByBuyer(user.currentOrgId)
+      : await storage.getPurchaseOrdersBySupplier(user.currentOrgId);
+
+    res.json(orders);
+  });
+
+  app.get("/api/orders/:id", requireAuth, async (req, res) => {
+    const { id } = req.params;
+    const order = await storage.getPurchaseOrder(id);
+    
+    if (!order) {
+      return res.status(404).json({ message: "Pedido não encontrado" });
+    }
+
+    res.json(order);
+  });
+
+  app.post("/api/orders", requireAuth, async (req, res) => {
+    try {
+      const user = req.user!;
+      if (!user.currentOrgId) {
+        return res.status(400).json({ message: "Nenhuma organização selecionada" });
+      }
+
+      const { supplierOrgId, rfqId, quoteId, items, totalAmount } = req.body;
+
+      const order = await storage.createPurchaseOrder({
+        buyerOrgId: user.currentOrgId,
+        supplierOrgId,
+        rfqId,
+        quoteId,
+        items,
+        totalAmount: totalAmount.toString(),
+        status: 'pending',
+      });
+
+      res.json(order);
+    } catch (error) {
+      console.error("Create order error:", error);
+      res.status(500).json({ message: "Erro ao criar pedido" });
+    }
+  });
+
+  app.patch("/api/orders/:id/status", requireAuth, async (req, res) => {
+    const { id } = req.params;
+    const { status } = req.body;
+    const user = req.user!;
+
+    await storage.updatePurchaseOrderStatus(id, status, user.id);
+    res.json({ message: "Status atualizado" });
+  });
+
+  // ===== ORGANIZATIONS =====
+  
+  app.get("/api/orgs/suppliers", requireAuth, async (req, res) => {
+    // For now, return empty array - can be enhanced to search suppliers by referral code
+    res.json([]);
+  });
 
   return httpServer;
 }
