@@ -17,6 +17,7 @@ import NewProduct from "@/pages/buyer/products/new";
 import RFQList from "@/pages/buyer/rfqs/index";
 import NewRFQ from "@/pages/buyer/rfqs/new";
 import BuyerRFQDetail from "@/pages/buyer/rfqs/detail";
+import PurchaseOrderDetail from "@/pages/buyer/orders/detail"; // New Import
 
 // Supplier
 import SupplierDashboard from "@/pages/supplier/dashboard";
@@ -55,6 +56,7 @@ function AppRoutes() {
              <Route path="/app/buyer/rfqs" component={RFQList} />
              <Route path="/app/buyer/rfqs/new" component={NewRFQ} />
              <Route path="/app/buyer/rfqs/:id" component={BuyerRFQDetail} />
+             <Route path="/app/buyer/orders/:id" component={PurchaseOrderDetail} /> {/* New Route */}
              <Route path="/app/buyer/movements" component={() => <Placeholder title="Movimentações de Estoque" />} />
              <Route path="/app/buyer/orders" component={() => <Placeholder title="Pedidos de Compra" />} />
              <Route path="/app/buyer/suppliers" component={() => <Placeholder title="Diretório de Fornecedores" />} />
