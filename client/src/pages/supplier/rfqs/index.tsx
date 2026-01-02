@@ -8,14 +8,22 @@ import { Link, useLocation } from "wouter";
 import { Badge } from "@/components/ui/badge";
 
 export default function SupplierRFQList() {
-  const { rfqs, currentUser } = useApp();
+  const { rfqs, rfqInvites, currentUser, markInviteViewed } = useApp();
   const [search, setSearch] = useState("");
   const [_, setLocation] = useLocation();
 
-  // Filter RFQs where this supplier is invited
+  // Filter RFQs where this supplier has an invite
+  const myInvites = rfqInvites.filter(inv => inv.supplierOrgId === currentUser?.currentOrgId);
+  const myRfqIds = myInvites.map(inv => inv.rfqId);
+
   const myRfqs = rfqs
-    .filter(r => r.supplierIds.includes(currentUser!.currentOrgId))
+    .filter(r => myRfqIds.includes(r.id))
     .filter(r => r.title.toLowerCase().includes(search.toLowerCase()));
+
+  const handleView = (row: any) => {
+    markInviteViewed(row.id, currentUser!.currentOrgId);
+    setLocation(`/app/supplier/rfqs/${row.id}`);
+  };
 
   return (
     <div className="space-y-6">
@@ -48,12 +56,13 @@ export default function SupplierRFQList() {
           { 
             header: "Status", 
             cell: (row) => {
-              const colors = {
-                draft: "bg-slate-100 text-slate-700",
-                open: "bg-green-100 text-green-700", // Open is good for suppliers
-                closed: "bg-orange-100 text-orange-700",
-                awarded: "bg-blue-100 text-blue-700",
-              };
+               const invite = myInvites.find(i => i.rfqId === row.id);
+               const isPending = invite?.status === 'pending';
+               
+               if (isPending) {
+                 return <Badge className="bg-blue-500 hover:bg-blue-600">NOVO CONVITE</Badge>;
+               }
+
                const labels = {
                 draft: "RASCUNHO",
                 open: "ABERTA",
@@ -61,7 +70,7 @@ export default function SupplierRFQList() {
                 awarded: "CONCLUÍDA",
               }
               return (
-                <Badge variant="secondary" className={colors[row.status] || ""}>
+                <Badge variant="secondary">
                   {labels[row.status]}
                 </Badge>
               )
@@ -72,7 +81,7 @@ export default function SupplierRFQList() {
           { 
             header: "Ações", 
             cell: (row) => (
-              <Button size="sm" onClick={(e) => { e.stopPropagation(); setLocation(`/app/supplier/rfqs/${row.id}`); }}>
+              <Button size="sm" onClick={(e) => { e.stopPropagation(); handleView(row); }}>
                 Responder
               </Button>
             ),
@@ -80,7 +89,7 @@ export default function SupplierRFQList() {
           }
         ]}
         data={myRfqs}
-        onRowClick={(row) => setLocation(`/app/supplier/rfqs/${row.id}`)}
+        onRowClick={(row) => handleView(row)}
       />
     </div>
   );

@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { User, Org, Product, StockMovement, RFQ, Quote, PurchaseOrder, Message, Thread, Role } from './types';
+import { User, Org, Product, StockMovement, RFQ, Quote, PurchaseOrder, Message, Thread, Role, RFQInvite, OrderItem } from './types';
 import { useToast } from '@/hooks/use-toast';
 
 // Initial Mock Data
@@ -28,7 +28,7 @@ const INITIAL_USERS: User[] = [
 
 const INITIAL_PRODUCTS: Product[] = [
   { id: 'prod-1', orgId: 'org-1', name: 'Tubo de Aço 10mm', sku: 'SP-10', unit: 'm', minQty: 100, targetQty: 500, currentQty: 120, price: 50 },
-  { id: 'prod-2', orgId: 'org-1', name: 'Fio de Cobre', sku: 'CW-05', unit: 'kg', minQty: 50, targetQty: 200, currentQty: 20, price: 150 }, // Low stock
+  { id: 'prod-2', orgId: 'org-1', name: 'Fio de Cobre', sku: 'CW-05', unit: 'kg', minQty: 50, targetQty: 200, currentQty: 20, price: 150 },
 ];
 
 interface AppState {
@@ -37,6 +37,7 @@ interface AppState {
   products: Product[];
   movements: StockMovement[];
   rfqs: RFQ[];
+  rfqInvites: RFQInvite[]; // New state for invites
   quotes: Quote[];
   orders: PurchaseOrder[];
   threads: Thread[];
@@ -52,11 +53,12 @@ interface AppContextType extends AppState {
   // Actions
   addProduct: (product: Product) => void;
   addMovement: (movement: StockMovement) => void;
-  createRFQ: (rfq: RFQ) => void;
+  createRFQ: (rfq: RFQ, supplierIds: string[]) => void; // Updated signature
   submitQuote: (quote: Quote) => void;
   createOrder: (order: PurchaseOrder) => void;
   updateOrderStatus: (orderId: string, status: PurchaseOrder['status']) => void;
   sendMessage: (message: Message) => void;
+  markInviteViewed: (rfqId: string, supplierOrgId: string) => void; // New action
   
   // Helpers
   getCurrentOrg: () => Org | undefined;
@@ -67,11 +69,13 @@ const AppContext = createContext<AppContextType | undefined>(undefined);
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const { toast } = useToast();
   
-  // Initialize state from localStorage or defaults
+  // Initialize state
   const [state, setState] = useState<AppState>(() => {
     const saved = localStorage.getItem('procureflow_db');
     if (saved) {
-      return JSON.parse(saved);
+      const parsed = JSON.parse(saved);
+      // Ensure rfqInvites exists for migrated data
+      return { ...parsed, rfqInvites: parsed.rfqInvites || [] };
     }
     return {
       users: INITIAL_USERS,
@@ -79,15 +83,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       products: INITIAL_PRODUCTS,
       movements: [],
       rfqs: [],
+      rfqInvites: [],
       quotes: [],
       orders: [],
       threads: [],
       messages: [],
-      currentUser: null, // Always start logged out or check token, simplified here
+      currentUser: null,
     };
   });
 
-  // Persistence effect
+  // Persistence
   useEffect(() => {
     localStorage.setItem('procureflow_db', JSON.stringify(state));
   }, [state]);
@@ -98,7 +103,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setState(prev => ({ ...prev, currentUser: user }));
       toast({ title: "Bem-vindo de volta!", description: `Logado como ${user.name}` });
     } else {
-      toast({ title: "Falha no Login", description: "Usuário não encontrado (tente buyer@acme.com ou sales@global.com)", variant: "destructive" });
+      toast({ title: "Falha no Login", description: "Usuário não encontrado.", variant: "destructive" });
     }
   };
 
@@ -109,8 +114,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const switchOrg = (orgId: string) => {
     if (!state.currentUser) return;
-    const hasRole = state.currentUser.roles[orgId];
-    if (hasRole) {
+    if (state.currentUser.roles[orgId]) {
       setState(prev => ({
         ...prev,
         currentUser: { ...prev.currentUser!, currentOrgId: orgId }
@@ -126,13 +130,27 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // --- Actions ---
 
   const addProduct = (product: Product) => {
+    // 4. Validation: Check for duplicate SKU in same Org
+    const exists = state.products.some(p => 
+      p.orgId === product.orgId && 
+      p.sku.toLowerCase() === product.sku.toLowerCase()
+    );
+
+    if (exists) {
+      toast({ 
+        title: "Erro ao criar produto", 
+        description: `O SKU '${product.sku}' já existe nesta organização.`, 
+        variant: "destructive" 
+      });
+      return; // Block creation
+    }
+
     setState(prev => ({ ...prev, products: [...prev.products, product] }));
     toast({ title: "Produto Criado" });
   };
 
   const addMovement = (movement: StockMovement) => {
     setState(prev => {
-      // Update product quantity logic
       const products = prev.products.map(p => {
         if (p.id === movement.productId) {
           let newQty = p.currentQty;
@@ -148,13 +166,47 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     toast({ title: "Estoque Atualizado" });
   };
 
-  const createRFQ = (rfq: RFQ) => {
-    setState(prev => ({ ...prev, rfqs: [...prev.rfqs, rfq] }));
-    toast({ title: "RFQ Enviada", description: `Enviada para ${rfq.supplierIds.length} fornecedores` });
+  const createRFQ = (rfq: RFQ, supplierIds: string[]) => {
+    // 3. Invites: Create invite records for each supplier
+    const invites: RFQInvite[] = supplierIds.map((supplierId, idx) => ({
+      id: `invite-${Date.now()}-${idx}`,
+      rfqId: rfq.id,
+      supplierOrgId: supplierId,
+      status: 'pending',
+      sentAt: new Date().toISOString()
+    }));
+
+    setState(prev => ({ 
+      ...prev, 
+      rfqs: [...prev.rfqs, rfq],
+      rfqInvites: [...prev.rfqInvites, ...invites]
+    }));
+    toast({ title: "RFQ Enviada", description: `Enviada para ${supplierIds.length} fornecedores` });
+  };
+
+  const markInviteViewed = (rfqId: string, supplierOrgId: string) => {
+    setState(prev => ({
+      ...prev,
+      rfqInvites: prev.rfqInvites.map(invite => {
+        if (invite.rfqId === rfqId && invite.supplierOrgId === supplierOrgId && invite.status === 'pending') {
+          return { ...invite, status: 'viewed', viewedAt: new Date().toISOString() };
+        }
+        return invite;
+      })
+    }));
   };
 
   const submitQuote = (quote: Quote) => {
-    setState(prev => ({ ...prev, quotes: [...prev.quotes, quote] }));
+    setState(prev => ({ 
+      ...prev, 
+      quotes: [...prev.quotes, quote],
+      // Update invite status to quoted
+      rfqInvites: prev.rfqInvites.map(inv => 
+        inv.rfqId === quote.rfqId && inv.supplierOrgId === quote.supplierOrgId 
+          ? { ...inv, status: 'quoted' } 
+          : inv
+      )
+    }));
     toast({ title: "Cotação Enviada" });
   };
 
@@ -192,7 +244,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       submitQuote,
       createOrder,
       updateOrderStatus,
-      sendMessage
+      sendMessage,
+      markInviteViewed
     }}>
       {children}
     </AppContext.Provider>

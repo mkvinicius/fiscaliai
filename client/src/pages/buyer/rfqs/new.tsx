@@ -60,9 +60,9 @@ export default function NewRFQ() {
           quantity: item.qty,
           unit: products.find(p => p.id === item.productId)?.unit || 'units',
           notes: item.notes
-        })),
-        supplierIds: selectedSuppliers
-      });
+        }))
+      }, selectedSuppliers); // Pass supplier IDs separately for invitation creation
+      
       setIsLoading(false);
       setLocation("/app/buyer/rfqs");
     }, 800);

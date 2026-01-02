@@ -6,14 +6,17 @@ import { Button } from "@/components/ui/button";
 import { DataTable } from "@/components/ui/data-table";
 
 export default function SupplierDashboard() {
-  const { rfqs, orders, currentUser, quotes } = useApp();
+  const { rfqs, orders, currentUser, quotes, rfqInvites } = useApp();
 
-  // Filter for this supplier
-  const myRfqs = rfqs.filter(r => r.supplierIds.includes(currentUser!.currentOrgId) && r.status === 'open');
+  // Filter for this supplier using invites
+  const myInvites = rfqInvites.filter(i => i.supplierOrgId === currentUser!.currentOrgId);
+  const myRfqIds = myInvites.map(i => i.rfqId);
+  
+  const myRfqs = rfqs.filter(r => myRfqIds.includes(r.id) && r.status === 'open');
   const myOrders = orders.filter(o => o.supplierOrgId === currentUser!.currentOrgId);
-  const myQuotes = quotes.filter(q => q.supplierOrgId === currentUser!.currentOrgId);
-
+  
   const pendingOrders = myOrders.filter(o => o.status === 'pending');
+  const newInvites = myInvites.filter(i => i.status === 'pending').length;
 
   return (
     <div className="space-y-6">
@@ -28,11 +31,11 @@ export default function SupplierDashboard() {
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <KPICard 
-          title="Oportunidades Abertas" 
-          value={myRfqs.length} 
+          title="Novos Convites" 
+          value={newInvites} 
           icon={FileText}
-          description="RFQs aguardando resposta"
-          className="border-primary/20 bg-primary/5"
+          description="Aguardando visualização"
+          className={newInvites > 0 ? "border-blue-200 bg-blue-50 dark:bg-blue-900/20" : ""}
         />
         <KPICard 
           title="Pedidos Ativos" 

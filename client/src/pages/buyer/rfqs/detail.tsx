@@ -8,15 +8,17 @@ import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
+import { OrderItem } from "@/lib/types";
 
 export default function BuyerRFQDetail() {
   const [match, params] = useRoute("/app/buyer/rfqs/:id");
-  const { rfqs, quotes, orgs, products, createOrder, updateOrderStatus, currentUser } = useApp();
+  const { rfqs, quotes, orgs, products, createOrder, updateOrderStatus, currentUser, rfqInvites } = useApp();
   const { toast } = useToast();
   
   const rfqId = params?.id;
   const rfq = rfqs.find(r => r.id === rfqId);
   const receivedQuotes = quotes.filter(q => q.rfqId === rfqId);
+  const invites = rfqInvites.filter(i => i.rfqId === rfqId);
 
   if (!rfq) return <div>RFQ Não Encontrada</div>;
 
@@ -27,6 +29,22 @@ export default function BuyerRFQDetail() {
     const quote = receivedQuotes.find(q => q.id === quoteId);
     if (!quote) return;
 
+    // Map QuoteItems to OrderItems (Recommendation 2)
+    const orderItems: OrderItem[] = quote.items.map(qi => {
+      const rfqItem = rfq.items.find(ri => ri.id === qi.rfqItemId);
+      if (!rfqItem) return null; // Should not happen
+
+      const product = products.find(p => p.id === rfqItem.productId);
+      return {
+        productId: rfqItem.productId,
+        productName: product?.name || "Unknown Product",
+        quantity: rfqItem.quantity,
+        unitPrice: qi.price,
+        unit: rfqItem.unit,
+        total: qi.price * rfqItem.quantity
+      };
+    }).filter(i => i !== null) as OrderItem[];
+
     createOrder({
       id: `po-${Date.now()}`,
       buyerOrgId: currentUser!.currentOrgId,
@@ -34,7 +52,7 @@ export default function BuyerRFQDetail() {
       rfqId: rfq.id,
       quoteId: quote.id,
       status: 'pending',
-      items: quote.items,
+      items: orderItems,
       totalAmount: quote.totalAmount,
       createdAt: new Date().toISOString(),
       history: [{ status: 'pending', date: new Date().toISOString(), userId: currentUser!.id }]
@@ -102,11 +120,16 @@ export default function BuyerRFQDetail() {
               <CardTitle>Fornecedores Convidados</CardTitle>
             </CardHeader>
             <CardContent>
-               <div className="flex gap-2 flex-wrap">
-                 {rfq.supplierIds.map(id => (
-                   <Badge key={id} variant="secondary" className="px-3 py-1">
-                     {getSupplierName(id)}
-                   </Badge>
+               <div className="flex gap-2 flex-wrap mb-4">
+                 {invites.map(invite => (
+                   <div key={invite.id} className="flex items-center gap-2 border px-3 py-1 rounded-full text-sm">
+                     <span>{getSupplierName(invite.supplierOrgId)}</span>
+                     <Badge variant="secondary" className="text-[10px] h-4">
+                        {invite.status === 'pending' ? 'PENDENTE' : 
+                         invite.status === 'viewed' ? 'VISTO' : 
+                         invite.status === 'quoted' ? 'COTADO' : invite.status}
+                     </Badge>
+                   </div>
                  ))}
                </div>
             </CardContent>

@@ -53,6 +53,17 @@ export interface RFQItem {
   notes?: string;
 }
 
+// New Entity: RFQ Invite
+// Tracks the lifecycle of a supplier invitation independently of the quote
+export interface RFQInvite {
+  id: string;
+  rfqId: string;
+  supplierOrgId: string;
+  status: 'pending' | 'viewed' | 'declined' | 'quoted';
+  sentAt: string;
+  viewedAt?: string;
+}
+
 export interface RFQ {
   id: string;
   orgId: string; // Buyer Org
@@ -61,7 +72,7 @@ export interface RFQ {
   dueDate: string;
   createdAt: string;
   items: RFQItem[];
-  supplierIds: string[]; // Invited suppliers
+  // supplierIds removed in favor of RFQInvite entity relation
 }
 
 export interface QuoteItem {
@@ -83,6 +94,16 @@ export interface Quote {
   submittedAt?: string;
 }
 
+// Strict typing for Order Items
+export interface OrderItem {
+  productId: string; // ID from the supplier's catalog (if mapped) or buyer's catalog
+  productName: string; // Snapshot of name at time of purchase
+  quantity: number;
+  unitPrice: number;
+  total: number;
+  unit: string;
+}
+
 export interface PurchaseOrder {
   id: string;
   buyerOrgId: string;
@@ -90,7 +111,7 @@ export interface PurchaseOrder {
   rfqId?: string;
   quoteId?: string;
   status: 'pending' | 'accepted' | 'in_delivery' | 'delivered' | 'canceled';
-  items: any[];
+  items: OrderItem[]; // Replaced any[] with OrderItem[]
   totalAmount: number;
   createdAt: string;
   history: { status: string; date: string; userId: string }[];

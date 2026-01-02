@@ -8,13 +8,16 @@ import { Link, useLocation } from "wouter";
 import { Badge } from "@/components/ui/badge";
 
 export default function RFQList() {
-  const { rfqs, currentUser } = useApp();
+  const { rfqs, rfqInvites, currentUser } = useApp();
   const [search, setSearch] = useState("");
   const [_, setLocation] = useLocation();
 
   const filteredRFQs = rfqs
     .filter(r => r.orgId === currentUser?.currentOrgId)
     .filter(r => r.title.toLowerCase().includes(search.toLowerCase()));
+
+  // Helper to count invites per RFQ
+  const getInviteCount = (rfqId: string) => rfqInvites.filter(i => i.rfqId === rfqId).length;
 
   return (
     <div className="space-y-6">
@@ -73,7 +76,7 @@ export default function RFQList() {
           { header: "Criado em", accessorKey: "createdAt", cell: (row) => new Date(row.createdAt).toLocaleDateString('pt-BR') },
           { header: "Vencimento", accessorKey: "dueDate", cell: (row) => new Date(row.dueDate).toLocaleDateString('pt-BR') },
           { header: "Itens", cell: (row) => row.items.length },
-          { header: "Fornecedores", cell: (row) => row.supplierIds.length },
+          { header: "Fornecedores", cell: (row) => getInviteCount(row.id) },
           { 
             header: "Ações", 
             cell: (row) => (
