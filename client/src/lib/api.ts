@@ -19,6 +19,7 @@ export interface RegisterData {
   orgName: string;
   cnpj: string;
   orgType: 'buyer' | 'supplier';
+  referralCode?: string;
 }
 
 class ApiService {
@@ -171,6 +172,42 @@ class ApiService {
   // Organizations
   async getSuppliers(): Promise<Org[]> {
     return this.request('/orgs/suppliers');
+  }
+
+  // Referrals (for suppliers)
+  async getReferralProfile(): Promise<{
+    id: string;
+    code: string;
+    totalCredits: string;
+    isActive: string;
+    createdAt: string;
+  }> {
+    return this.request('/referral/profile');
+  }
+
+  async getReferralRegistrations(): Promise<Array<{
+    id: string;
+    buyerOrgId: string;
+    buyerOrgName: string;
+    buyerOrgCnpj: string;
+    bonusAmount: string;
+    createdAt: string;
+  }>> {
+    return this.request('/referral/registrations');
+  }
+
+  async getReferralCredits(): Promise<{
+    totalCredits: string;
+    bonusPerReferral: string;
+  }> {
+    return this.request('/referral/credits');
+  }
+
+  async validateReferralCode(code: string): Promise<{
+    valid: boolean;
+    supplierName?: string;
+  }> {
+    return this.request(`/referral/validate/${code}`);
   }
 }
 

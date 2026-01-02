@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { useLocation } from "wouter";
+import { useState, useEffect } from "react";
+import { useLocation, useSearch } from "wouter";
 import { useAppStore } from "@/lib/store";
 import { api } from "@/lib/api";
 import { useToast } from "@/hooks/use-toast";
@@ -8,13 +8,16 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Loader2 } from "lucide-react";
+import { Loader2, Gift, CheckCircle } from "lucide-react";
 
 export default function Register() {
   const [_, setLocation] = useLocation();
+  const search = useSearch();
   const { setCurrentUser } = useAppStore();
   const { toast } = useToast();
   const [isLoading, setIsLoading] = useState(false);
+  const [referralValid, setReferralValid] = useState<{ valid: boolean; supplierName?: string } | null>(null);
+  const [validatingCode, setValidatingCode] = useState(false);
   
   const [formData, setFormData] = useState({
     name: "",
@@ -24,7 +27,33 @@ export default function Register() {
     orgName: "",
     cnpj: "",
     orgType: "buyer" as "buyer" | "supplier",
+    referralCode: "",
   });
+
+  useEffect(() => {
+    const params = new URLSearchParams(search);
+    const code = params.get('ref');
+    if (code) {
+      setFormData(prev => ({ ...prev, referralCode: code.toUpperCase() }));
+      validateReferralCode(code);
+    }
+  }, [search]);
+
+  const validateReferralCode = async (code: string) => {
+    if (!code || code.length < 3) {
+      setReferralValid(null);
+      return;
+    }
+    setValidatingCode(true);
+    try {
+      const result = await api.validateReferralCode(code);
+      setReferralValid(result);
+    } catch {
+      setReferralValid({ valid: false });
+    } finally {
+      setValidatingCode(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -48,6 +77,7 @@ export default function Register() {
         orgName: formData.orgName,
         cnpj: formData.cnpj,
         orgType: formData.orgType,
+        referralCode: formData.orgType === 'buyer' && formData.referralCode ? formData.referralCode : undefined,
       });
 
       setCurrentUser(response.user, response.org);
@@ -184,6 +214,41 @@ export default function Register() {
                 data-testid="input-cnpj"
               />
             </div>
+
+            {formData.orgType === 'buyer' && (
+              <div className="space-y-2">
+                <Label htmlFor="referralCode">Código de Indicação (opcional)</Label>
+                <div className="relative">
+                  <Input
+                    id="referralCode"
+                    placeholder="Ex: ACME123"
+                    value={formData.referralCode}
+                    onChange={(e) => {
+                      const code = e.target.value.toUpperCase();
+                      setFormData({ ...formData, referralCode: code });
+                      validateReferralCode(code);
+                    }}
+                    data-testid="input-referral-code"
+                    className={referralValid?.valid ? "border-green-500" : ""}
+                  />
+                  {validatingCode && (
+                    <Loader2 className="absolute right-3 top-2.5 h-4 w-4 animate-spin text-muted-foreground" />
+                  )}
+                  {referralValid?.valid && !validatingCode && (
+                    <CheckCircle className="absolute right-3 top-2.5 h-4 w-4 text-green-500" />
+                  )}
+                </div>
+                {referralValid?.valid && (
+                  <div className="flex items-center gap-2 text-sm text-green-600 bg-green-50 dark:bg-green-900/20 p-2 rounded">
+                    <Gift className="h-4 w-4" />
+                    <span>Indicado por <strong>{referralValid.supplierName}</strong> - Você ganha 1 mês grátis!</span>
+                  </div>
+                )}
+                {referralValid && !referralValid.valid && formData.referralCode && (
+                  <p className="text-sm text-red-500">Código inválido ou expirado</p>
+                )}
+              </div>
+            )}
 
             <Button type="submit" className="w-full" disabled={isLoading} data-testid="button-register">
               {isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
