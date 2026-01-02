@@ -5,6 +5,8 @@ import { requireAuth, hashPassword } from "./auth";
 import passport from "passport";
 import { z } from "zod";
 import { insertUserSchema, insertOrgSchema, insertProductSchema, insertRfqSchema, insertQuoteSchema, insertPurchaseOrderSchema } from "@shared/schema";
+import { stripeService } from "./stripeService";
+import { getStripePublishableKey } from "./stripeClient";
 
 // Extended Express Request with user
 declare global {
@@ -494,6 +496,180 @@ export async function registerRoutes(
   app.get("/api/orgs/suppliers", requireAuth, async (req, res) => {
     // For now, return empty array - can be enhanced to search suppliers by referral code
     res.json([]);
+  });
+
+  // ===== STRIPE / BILLING =====
+
+  // Get Stripe publishable key
+  app.get("/api/stripe/config", async (req, res) => {
+    try {
+      const publishableKey = await getStripePublishableKey();
+      res.json({ publishableKey });
+    } catch (error) {
+      res.status(500).json({ message: "Stripe não configurado" });
+    }
+  });
+
+  // List subscription plans
+  app.get("/api/stripe/products", async (req, res) => {
+    try {
+      const products = await stripeService.listProductsWithPrices();
+      
+      // Group by product
+      const productsMap = new Map();
+      for (const row of products as any[]) {
+        if (!productsMap.has(row.product_id)) {
+          productsMap.set(row.product_id, {
+            id: row.product_id,
+            name: row.product_name,
+            description: row.product_description,
+            active: row.product_active,
+            metadata: row.product_metadata,
+            prices: []
+          });
+        }
+        if (row.price_id) {
+          productsMap.get(row.product_id).prices.push({
+            id: row.price_id,
+            unit_amount: row.unit_amount,
+            currency: row.currency,
+            recurring: row.recurring,
+            active: row.price_active,
+          });
+        }
+      }
+
+      res.json({ data: Array.from(productsMap.values()) });
+    } catch (error) {
+      console.error("List products error:", error);
+      res.status(500).json({ message: "Erro ao listar planos" });
+    }
+  });
+
+  // Create checkout session (for buyers only)
+  app.post("/api/stripe/checkout", requireAuth, async (req, res) => {
+    try {
+      const user = req.user!;
+      if (!user.currentOrgId) {
+        return res.status(400).json({ message: "Nenhuma organização selecionada" });
+      }
+
+      const org = await storage.getOrg(user.currentOrgId);
+      if (!org) {
+        return res.status(404).json({ message: "Organização não encontrada" });
+      }
+
+      // Only buyers need to pay
+      if (org.type !== 'buyer') {
+        return res.status(400).json({ message: "Fornecedores não precisam de assinatura" });
+      }
+
+      const { priceId } = req.body;
+      if (!priceId) {
+        return res.status(400).json({ message: "ID do preço é obrigatório" });
+      }
+
+      // Create or get Stripe customer
+      let customerId = org.stripeCustomerId;
+      if (!customerId) {
+        const customer = await stripeService.createCustomer(user.email, org.name, org.id);
+        await storage.updateOrgStripe(org.id, customer.id, '', '');
+        customerId = customer.id;
+      }
+
+      // Create checkout session
+      const baseUrl = `${req.protocol}://${req.get('host')}`;
+      const session = await stripeService.createCheckoutSession(
+        customerId,
+        priceId,
+        `${baseUrl}/app/buyer/dashboard?subscription=success`,
+        `${baseUrl}/app/buyer/billing?subscription=canceled`
+      );
+
+      res.json({ url: session.url });
+    } catch (error) {
+      console.error("Checkout error:", error);
+      res.status(500).json({ message: "Erro ao criar checkout" });
+    }
+  });
+
+  // Create customer portal session
+  app.post("/api/stripe/portal", requireAuth, async (req, res) => {
+    try {
+      const user = req.user!;
+      if (!user.currentOrgId) {
+        return res.status(400).json({ message: "Nenhuma organização selecionada" });
+      }
+
+      const org = await storage.getOrg(user.currentOrgId);
+      if (!org?.stripeCustomerId) {
+        return res.status(400).json({ message: "Nenhuma assinatura ativa" });
+      }
+
+      const baseUrl = `${req.protocol}://${req.get('host')}`;
+      const session = await stripeService.createCustomerPortalSession(
+        org.stripeCustomerId,
+        `${baseUrl}/app/buyer/billing`
+      );
+
+      res.json({ url: session.url });
+    } catch (error) {
+      console.error("Portal error:", error);
+      res.status(500).json({ message: "Erro ao abrir portal" });
+    }
+  });
+
+  // Get subscription status
+  app.get("/api/stripe/subscription", requireAuth, async (req, res) => {
+    try {
+      const user = req.user!;
+      if (!user.currentOrgId) {
+        return res.status(400).json({ message: "Nenhuma organização selecionada" });
+      }
+
+      const org = await storage.getOrg(user.currentOrgId);
+      
+      // Suppliers are always "active" (free tier)
+      if (org?.type === 'supplier') {
+        return res.json({ 
+          subscription: null, 
+          status: 'active',
+          plan: 'free',
+          message: 'Fornecedores usam o Hub Pedidos gratuitamente'
+        });
+      }
+
+      if (!org?.stripeCustomerId) {
+        return res.json({ 
+          subscription: null, 
+          status: 'none',
+          plan: null,
+          message: 'Nenhuma assinatura ativa'
+        });
+      }
+
+      const subscriptions = await stripeService.getCustomerSubscriptions(org.stripeCustomerId);
+      const activeSubscription = (subscriptions as any[]).find(s => 
+        s.status === 'active' || s.status === 'trialing'
+      );
+
+      if (activeSubscription) {
+        res.json({
+          subscription: activeSubscription,
+          status: activeSubscription.status,
+          plan: org.subscriptionPlan || 'empresarial',
+        });
+      } else {
+        res.json({
+          subscription: null,
+          status: 'inactive',
+          plan: null,
+        });
+      }
+    } catch (error) {
+      console.error("Subscription check error:", error);
+      res.status(500).json({ message: "Erro ao verificar assinatura" });
+    }
   });
 
   return httpServer;

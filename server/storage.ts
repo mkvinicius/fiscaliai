@@ -30,6 +30,7 @@ export interface IStorage {
   // Organizations
   getOrg(id: string): Promise<Org | undefined>;
   getOrgByCnpj(cnpj: string): Promise<Org | undefined>;
+  getOrgByStripeCustomerId(customerId: string): Promise<Org | undefined>;
   createOrg(org: InsertOrg): Promise<Org>;
   updateOrgStripe(id: string, customerId: string, plan: string, status: string): Promise<void>;
   
@@ -139,6 +140,11 @@ export class DatabaseStorage implements IStorage {
       subscriptionPlan: plan,
       subscriptionStatus: status,
     }).where(eq(orgs.id, id));
+  }
+
+  async getOrgByStripeCustomerId(customerId: string): Promise<Org | undefined> {
+    const [org] = await db.select().from(orgs).where(eq(orgs.stripeCustomerId, customerId));
+    return org || undefined;
   }
 
   // ===== USER ROLES =====
