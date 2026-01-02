@@ -1,16 +1,82 @@
 import { Switch, Route } from "wouter";
-import { queryClient } from "./lib/queryClient";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { AppProvider } from "@/lib/store";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { DashboardLayout } from "@/components/layout/dashboard-layout";
+import { ThemeProvider } from "next-themes";
+
+// Pages
+import Landing from "@/pages/landing";
+import Login from "@/pages/auth/login";
 import NotFound from "@/pages/not-found";
 
-function Router() {
+// Buyer
+import BuyerDashboard from "@/pages/buyer/dashboard";
+import ProductsList from "@/pages/buyer/products/index";
+import NewProduct from "@/pages/buyer/products/new";
+import RFQList from "@/pages/buyer/rfqs/index";
+import NewRFQ from "@/pages/buyer/rfqs/new";
+import BuyerRFQDetail from "@/pages/buyer/rfqs/detail";
+
+// Supplier
+import SupplierDashboard from "@/pages/supplier/dashboard";
+import SupplierRFQList from "@/pages/supplier/rfqs/index";
+import SupplierRFQDetail from "@/pages/supplier/rfqs/detail";
+
+// Placeholder for missing pages
+function Placeholder({ title }: { title: string }) {
+  return (
+    <div className="flex flex-col items-center justify-center h-[50vh] text-center space-y-4">
+      <div className="p-4 rounded-full bg-secondary">
+        <span className="text-4xl">🚧</span>
+      </div>
+      <h1 className="text-2xl font-bold font-display">{title}</h1>
+      <p className="text-muted-foreground max-w-md">
+        This page is part of the premium prototype scope and will be implemented in the next batch.
+      </p>
+    </div>
+  );
+}
+
+function AppRoutes() {
   return (
     <Switch>
-      {/* Add pages below */}
-      {/* <Route path="/" component={Home}/> */}
-      {/* Fallback to 404 */}
+      <Route path="/" component={Landing} />
+      <Route path="/auth/login" component={Login} />
+      <Route path="/auth/signup" component={Login} />
+      
+      {/* Buyer Routes */}
+      <Route path="/app/buyer/*">
+        <DashboardLayout>
+          <Switch>
+             <Route path="/app/buyer/dashboard" component={BuyerDashboard} />
+             <Route path="/app/buyer/products" component={ProductsList} />
+             <Route path="/app/buyer/products/new" component={NewProduct} />
+             <Route path="/app/buyer/rfqs" component={RFQList} />
+             <Route path="/app/buyer/rfqs/new" component={NewRFQ} />
+             <Route path="/app/buyer/rfqs/:id" component={BuyerRFQDetail} />
+             <Route path="/app/buyer/movements" component={() => <Placeholder title="Inventory Movements" />} />
+             <Route path="/app/buyer/orders" component={() => <Placeholder title="Purchase Orders" />} />
+             <Route path="/app/buyer/suppliers" component={() => <Placeholder title="Supplier Directory" />} />
+             <Route path="/app/buyer/messages" component={() => <Placeholder title="Messages" />} />
+             <Route path="/app/buyer/analytics" component={() => <Placeholder title="Analytics" />} />
+          </Switch>
+        </DashboardLayout>
+      </Route>
+
+      {/* Supplier Routes */}
+      <Route path="/app/supplier/*">
+        <DashboardLayout>
+          <Switch>
+             <Route path="/app/supplier/dashboard" component={SupplierDashboard} />
+             <Route path="/app/supplier/rfqs" component={SupplierRFQList} />
+             <Route path="/app/supplier/rfqs/:id" component={SupplierRFQDetail} />
+             <Route path="/app/supplier/quotes" component={() => <Placeholder title="My Quotes" />} />
+             <Route path="/app/supplier/orders" component={() => <Placeholder title="Sales Orders" />} />
+          </Switch>
+        </DashboardLayout>
+      </Route>
+
       <Route component={NotFound} />
     </Switch>
   );
@@ -18,12 +84,14 @@ function Router() {
 
 function App() {
   return (
-    <QueryClientProvider client={queryClient}>
-      <TooltipProvider>
-        <Toaster />
-        <Router />
-      </TooltipProvider>
-    </QueryClientProvider>
+    <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
+      <AppProvider>
+        <TooltipProvider>
+          <AppRoutes />
+          <Toaster />
+        </TooltipProvider>
+      </AppProvider>
+    </ThemeProvider>
   );
 }
 
