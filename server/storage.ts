@@ -1,38 +1,376 @@
-import { type User, type InsertUser } from "@shared/schema";
-import { randomUUID } from "crypto";
-
-// modify the interface with any CRUD methods
-// you might need
+// Blueprint: javascript_database - DatabaseStorage implementation
+import { 
+  users, orgs, userRoles, products, stockMovements, 
+  rfqs, rfqItems, rfqInvites, quotes, quoteItems, 
+  purchaseOrders, threads, messages,
+  type User, type InsertUser,
+  type Org, type InsertOrg,
+  type UserRole, type InsertUserRole,
+  type Product, type InsertProduct,
+  type StockMovement, type InsertStockMovement,
+  type Rfq, type InsertRfq,
+  type RfqItem, type InsertRfqItem,
+  type RfqInvite, type InsertRfqInvite,
+  type Quote, type InsertQuote,
+  type QuoteItem, type InsertQuoteItem,
+  type PurchaseOrder, type InsertPurchaseOrder,
+  type Thread, type InsertThread,
+  type Message, type InsertMessage
+} from "@shared/schema";
+import { db } from "./db";
+import { eq, and, desc, sql } from "drizzle-orm";
 
 export interface IStorage {
+  // Users
   getUser(id: string): Promise<User | undefined>;
-  getUserByUsername(username: string): Promise<User | undefined>;
+  getUserByEmail(email: string): Promise<User | undefined>;
   createUser(user: InsertUser): Promise<User>;
+  updateUserCurrentOrg(userId: string, orgId: string): Promise<void>;
+  
+  // Organizations
+  getOrg(id: string): Promise<Org | undefined>;
+  getOrgByCnpj(cnpj: string): Promise<Org | undefined>;
+  createOrg(org: InsertOrg): Promise<Org>;
+  updateOrgStripe(id: string, customerId: string, plan: string, status: string): Promise<void>;
+  
+  // User Roles
+  getUserRoles(userId: string): Promise<UserRole[]>;
+  createUserRole(role: InsertUserRole): Promise<UserRole>;
+  getUserOrgs(userId: string): Promise<Org[]>;
+  
+  // Products
+  getProduct(id: string): Promise<Product | undefined>;
+  getProductsByOrg(orgId: string): Promise<Product[]>;
+  createProduct(product: InsertProduct): Promise<Product>;
+  updateProduct(id: string, updates: Partial<InsertProduct>): Promise<Product>;
+  deleteProduct(id: string): Promise<void>;
+  checkSkuExists(orgId: string, sku: string, excludeId?: string): Promise<boolean>;
+  
+  // Stock Movements
+  getStockMovementsByProduct(productId: string): Promise<StockMovement[]>;
+  createStockMovement(movement: InsertStockMovement): Promise<StockMovement>;
+  updateProductQuantity(productId: string, quantity: number): Promise<void>;
+  
+  // RFQs
+  getRfq(id: string): Promise<Rfq | undefined>;
+  getRfqsByOrg(orgId: string): Promise<Rfq[]>;
+  createRfq(rfq: InsertRfq): Promise<Rfq>;
+  updateRfqStatus(id: string, status: string): Promise<void>;
+  
+  // RFQ Items
+  getRfqItems(rfqId: string): Promise<RfqItem[]>;
+  createRfqItem(item: InsertRfqItem): Promise<RfqItem>;
+  deleteRfqItems(rfqId: string): Promise<void>;
+  
+  // RFQ Invites
+  getRfqInvites(rfqId: string): Promise<RfqInvite[]>;
+  getSupplierInvites(supplierOrgId: string): Promise<RfqInvite[]>;
+  createRfqInvite(invite: InsertRfqInvite): Promise<RfqInvite>;
+  updateInviteStatus(id: string, status: string, viewedAt?: Date): Promise<void>;
+  
+  // Quotes
+  getQuote(id: string): Promise<Quote | undefined>;
+  getQuotesByRfq(rfqId: string): Promise<Quote[]>;
+  getQuotesBySupplier(supplierOrgId: string): Promise<Quote[]>;
+  createQuote(quote: InsertQuote): Promise<Quote>;
+  updateQuoteStatus(id: string, status: string, submittedAt?: Date): Promise<void>;
+  
+  // Quote Items
+  getQuoteItems(quoteId: string): Promise<QuoteItem[]>;
+  createQuoteItem(item: InsertQuoteItem): Promise<QuoteItem>;
+  deleteQuoteItems(quoteId: string): Promise<void>;
+  
+  // Purchase Orders
+  getPurchaseOrder(id: string): Promise<PurchaseOrder | undefined>;
+  getPurchaseOrdersByBuyer(buyerOrgId: string): Promise<PurchaseOrder[]>;
+  getPurchaseOrdersBySupplier(supplierOrgId: string): Promise<PurchaseOrder[]>;
+  createPurchaseOrder(order: InsertPurchaseOrder): Promise<PurchaseOrder>;
+  updatePurchaseOrderStatus(id: string, status: string, userId: string): Promise<void>;
+  
+  // Threads & Messages
+  getThread(id: string): Promise<Thread | undefined>;
+  getThreadsByBuyerAndSupplier(buyerOrgId: string, supplierOrgId: string): Promise<Thread[]>;
+  createThread(thread: InsertThread): Promise<Thread>;
+  getMessages(threadId: string): Promise<Message[]>;
+  createMessage(message: InsertMessage): Promise<Message>;
+  updateThreadLastMessage(threadId: string): Promise<void>;
 }
 
-export class MemStorage implements IStorage {
-  private users: Map<string, User>;
-
-  constructor() {
-    this.users = new Map();
-  }
-
+export class DatabaseStorage implements IStorage {
+  // ===== USERS =====
   async getUser(id: string): Promise<User | undefined> {
-    return this.users.get(id);
+    const [user] = await db.select().from(users).where(eq(users.id, id));
+    return user || undefined;
   }
 
-  async getUserByUsername(username: string): Promise<User | undefined> {
-    return Array.from(this.users.values()).find(
-      (user) => user.username === username,
-    );
+  async getUserByEmail(email: string): Promise<User | undefined> {
+    const [user] = await db.select().from(users).where(eq(users.email, email));
+    return user || undefined;
   }
 
   async createUser(insertUser: InsertUser): Promise<User> {
-    const id = randomUUID();
-    const user: User = { ...insertUser, id };
-    this.users.set(id, user);
+    const [user] = await db.insert(users).values(insertUser).returning();
     return user;
+  }
+
+  async updateUserCurrentOrg(userId: string, orgId: string): Promise<void> {
+    await db.update(users).set({ currentOrgId: orgId }).where(eq(users.id, userId));
+  }
+
+  // ===== ORGANIZATIONS =====
+  async getOrg(id: string): Promise<Org | undefined> {
+    const [org] = await db.select().from(orgs).where(eq(orgs.id, id));
+    return org || undefined;
+  }
+
+  async getOrgByCnpj(cnpj: string): Promise<Org | undefined> {
+    const [org] = await db.select().from(orgs).where(eq(orgs.cnpj, cnpj));
+    return org || undefined;
+  }
+
+  async createOrg(insertOrg: InsertOrg): Promise<Org> {
+    const [org] = await db.insert(orgs).values(insertOrg).returning();
+    return org;
+  }
+
+  async updateOrgStripe(id: string, customerId: string, plan: string, status: string): Promise<void> {
+    await db.update(orgs).set({
+      stripeCustomerId: customerId,
+      subscriptionPlan: plan,
+      subscriptionStatus: status,
+    }).where(eq(orgs.id, id));
+  }
+
+  // ===== USER ROLES =====
+  async getUserRoles(userId: string): Promise<UserRole[]> {
+    return await db.select().from(userRoles).where(eq(userRoles.userId, userId));
+  }
+
+  async createUserRole(role: InsertUserRole): Promise<UserRole> {
+    const [userRole] = await db.insert(userRoles).values(role).returning();
+    return userRole;
+  }
+
+  async getUserOrgs(userId: string): Promise<Org[]> {
+    const roles = await db.select().from(userRoles).where(eq(userRoles.userId, userId));
+    const orgIds = roles.map(r => r.orgId);
+    if (orgIds.length === 0) return [];
+    
+    return await db.select().from(orgs).where(sql`${orgs.id} = ANY(${orgIds})`);
+  }
+
+  // ===== PRODUCTS =====
+  async getProduct(id: string): Promise<Product | undefined> {
+    const [product] = await db.select().from(products).where(eq(products.id, id));
+    return product || undefined;
+  }
+
+  async getProductsByOrg(orgId: string): Promise<Product[]> {
+    return await db.select().from(products).where(eq(products.orgId, orgId));
+  }
+
+  async createProduct(product: InsertProduct): Promise<Product> {
+    const [newProduct] = await db.insert(products).values(product).returning();
+    return newProduct;
+  }
+
+  async updateProduct(id: string, updates: Partial<InsertProduct>): Promise<Product> {
+    const [updated] = await db.update(products).set(updates).where(eq(products.id, id)).returning();
+    return updated;
+  }
+
+  async deleteProduct(id: string): Promise<void> {
+    await db.delete(products).where(eq(products.id, id));
+  }
+
+  async checkSkuExists(orgId: string, sku: string, excludeId?: string): Promise<boolean> {
+    const conditions = excludeId 
+      ? and(eq(products.orgId, orgId), eq(products.sku, sku), sql`${products.id} != ${excludeId}`)
+      : and(eq(products.orgId, orgId), eq(products.sku, sku));
+    
+    const [existing] = await db.select({ id: products.id }).from(products).where(conditions);
+    return !!existing;
+  }
+
+  // ===== STOCK MOVEMENTS =====
+  async getStockMovementsByProduct(productId: string): Promise<StockMovement[]> {
+    return await db.select().from(stockMovements)
+      .where(eq(stockMovements.productId, productId))
+      .orderBy(desc(stockMovements.date));
+  }
+
+  async createStockMovement(movement: InsertStockMovement): Promise<StockMovement> {
+    const [newMovement] = await db.insert(stockMovements).values(movement).returning();
+    return newMovement;
+  }
+
+  async updateProductQuantity(productId: string, quantity: number): Promise<void> {
+    await db.update(products).set({ currentQty: quantity }).where(eq(products.id, productId));
+  }
+
+  // ===== RFQs =====
+  async getRfq(id: string): Promise<Rfq | undefined> {
+    const [rfq] = await db.select().from(rfqs).where(eq(rfqs.id, id));
+    return rfq || undefined;
+  }
+
+  async getRfqsByOrg(orgId: string): Promise<Rfq[]> {
+    return await db.select().from(rfqs).where(eq(rfqs.orgId, orgId)).orderBy(desc(rfqs.createdAt));
+  }
+
+  async createRfq(rfq: InsertRfq): Promise<Rfq> {
+    const [newRfq] = await db.insert(rfqs).values(rfq).returning();
+    return newRfq;
+  }
+
+  async updateRfqStatus(id: string, status: string): Promise<void> {
+    await db.update(rfqs).set({ status }).where(eq(rfqs.id, id));
+  }
+
+  // ===== RFQ ITEMS =====
+  async getRfqItems(rfqId: string): Promise<RfqItem[]> {
+    return await db.select().from(rfqItems).where(eq(rfqItems.rfqId, rfqId));
+  }
+
+  async createRfqItem(item: InsertRfqItem): Promise<RfqItem> {
+    const [newItem] = await db.insert(rfqItems).values(item).returning();
+    return newItem;
+  }
+
+  async deleteRfqItems(rfqId: string): Promise<void> {
+    await db.delete(rfqItems).where(eq(rfqItems.rfqId, rfqId));
+  }
+
+  // ===== RFQ INVITES =====
+  async getRfqInvites(rfqId: string): Promise<RfqInvite[]> {
+    return await db.select().from(rfqInvites).where(eq(rfqInvites.rfqId, rfqId));
+  }
+
+  async getSupplierInvites(supplierOrgId: string): Promise<RfqInvite[]> {
+    return await db.select().from(rfqInvites)
+      .where(eq(rfqInvites.supplierOrgId, supplierOrgId))
+      .orderBy(desc(rfqInvites.sentAt));
+  }
+
+  async createRfqInvite(invite: InsertRfqInvite): Promise<RfqInvite> {
+    const [newInvite] = await db.insert(rfqInvites).values(invite).returning();
+    return newInvite;
+  }
+
+  async updateInviteStatus(id: string, status: string, viewedAt?: Date): Promise<void> {
+    const updates: any = { status };
+    if (viewedAt) updates.viewedAt = viewedAt;
+    await db.update(rfqInvites).set(updates).where(eq(rfqInvites.id, id));
+  }
+
+  // ===== QUOTES =====
+  async getQuote(id: string): Promise<Quote | undefined> {
+    const [quote] = await db.select().from(quotes).where(eq(quotes.id, id));
+    return quote || undefined;
+  }
+
+  async getQuotesByRfq(rfqId: string): Promise<Quote[]> {
+    return await db.select().from(quotes).where(eq(quotes.rfqId, rfqId));
+  }
+
+  async getQuotesBySupplier(supplierOrgId: string): Promise<Quote[]> {
+    return await db.select().from(quotes)
+      .where(eq(quotes.supplierOrgId, supplierOrgId))
+      .orderBy(desc(quotes.createdAt));
+  }
+
+  async createQuote(quote: InsertQuote): Promise<Quote> {
+    const [newQuote] = await db.insert(quotes).values(quote).returning();
+    return newQuote;
+  }
+
+  async updateQuoteStatus(id: string, status: string, submittedAt?: Date): Promise<void> {
+    const updates: any = { status };
+    if (submittedAt) updates.submittedAt = submittedAt;
+    await db.update(quotes).set(updates).where(eq(quotes.id, id));
+  }
+
+  // ===== QUOTE ITEMS =====
+  async getQuoteItems(quoteId: string): Promise<QuoteItem[]> {
+    return await db.select().from(quoteItems).where(eq(quoteItems.quoteId, quoteId));
+  }
+
+  async createQuoteItem(item: InsertQuoteItem): Promise<QuoteItem> {
+    const [newItem] = await db.insert(quoteItems).values(item).returning();
+    return newItem;
+  }
+
+  async deleteQuoteItems(quoteId: string): Promise<void> {
+    await db.delete(quoteItems).where(eq(quoteItems.quoteId, quoteId));
+  }
+
+  // ===== PURCHASE ORDERS =====
+  async getPurchaseOrder(id: string): Promise<PurchaseOrder | undefined> {
+    const [order] = await db.select().from(purchaseOrders).where(eq(purchaseOrders.id, id));
+    return order || undefined;
+  }
+
+  async getPurchaseOrdersByBuyer(buyerOrgId: string): Promise<PurchaseOrder[]> {
+    return await db.select().from(purchaseOrders)
+      .where(eq(purchaseOrders.buyerOrgId, buyerOrgId))
+      .orderBy(desc(purchaseOrders.createdAt));
+  }
+
+  async getPurchaseOrdersBySupplier(supplierOrgId: string): Promise<PurchaseOrder[]> {
+    return await db.select().from(purchaseOrders)
+      .where(eq(purchaseOrders.supplierOrgId, supplierOrgId))
+      .orderBy(desc(purchaseOrders.createdAt));
+  }
+
+  async createPurchaseOrder(order: InsertPurchaseOrder): Promise<PurchaseOrder> {
+    const [newOrder] = await db.insert(purchaseOrders).values(order).returning();
+    return newOrder;
+  }
+
+  async updatePurchaseOrderStatus(id: string, status: string, userId: string): Promise<void> {
+    const [order] = await db.select().from(purchaseOrders).where(eq(purchaseOrders.id, id));
+    if (!order) throw new Error('Purchase order not found');
+    
+    const history = [...(order.history as any[] || []), {
+      status,
+      date: new Date().toISOString(),
+      userId
+    }];
+    
+    await db.update(purchaseOrders).set({ status, history }).where(eq(purchaseOrders.id, id));
+  }
+
+  // ===== THREADS & MESSAGES =====
+  async getThread(id: string): Promise<Thread | undefined> {
+    const [thread] = await db.select().from(threads).where(eq(threads.id, id));
+    return thread || undefined;
+  }
+
+  async getThreadsByBuyerAndSupplier(buyerOrgId: string, supplierOrgId: string): Promise<Thread[]> {
+    return await db.select().from(threads)
+      .where(and(eq(threads.buyerOrgId, buyerOrgId), eq(threads.supplierOrgId, supplierOrgId)))
+      .orderBy(desc(threads.lastMessageAt));
+  }
+
+  async createThread(thread: InsertThread): Promise<Thread> {
+    const [newThread] = await db.insert(threads).values(thread).returning();
+    return newThread;
+  }
+
+  async getMessages(threadId: string): Promise<Message[]> {
+    return await db.select().from(messages)
+      .where(eq(messages.threadId, threadId))
+      .orderBy(messages.createdAt);
+  }
+
+  async createMessage(message: InsertMessage): Promise<Message> {
+    const [newMessage] = await db.insert(messages).values(message).returning();
+    return newMessage;
+  }
+
+  async updateThreadLastMessage(threadId: string): Promise<void> {
+    await db.update(threads).set({ lastMessageAt: new Date() }).where(eq(threads.id, threadId));
   }
 }
 
-export const storage = new MemStorage();
+export const storage = new DatabaseStorage();
