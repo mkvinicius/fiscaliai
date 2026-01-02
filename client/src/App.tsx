@@ -8,6 +8,7 @@ import { ThemeProvider } from "next-themes";
 // Pages
 import Landing from "@/pages/landing";
 import Login from "@/pages/auth/login";
+import Register from "@/pages/auth/register";
 import NotFound from "@/pages/not-found";
 
 // Buyer
@@ -44,7 +45,8 @@ function AppRoutes() {
     <Switch>
       <Route path="/" component={Landing} />
       <Route path="/auth/login" component={Login} />
-      <Route path="/auth/signup" component={Login} />
+      <Route path="/auth/register" component={Register} />
+      <Route path="/auth/signup" component={Register} />
       
       {/* Buyer Routes */}
       <Route path="/app/buyer/*">
