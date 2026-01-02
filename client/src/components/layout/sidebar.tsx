@@ -12,16 +12,16 @@ import {
   CreditCard,
   BarChart3,
   Truck,
-  Building2,
-  LogOut
+  LogOut,
+  ChevronRight,
+  Sparkles
 } from "lucide-react";
 import { useApp } from "@/lib/store";
 
 export function Sidebar() {
   const [location] = useLocation();
-  const { getCurrentOrg, logout } = useApp();
-  const org = getCurrentOrg();
-  const isBuyer = org?.type === 'buyer';
+  const { currentOrg, logout } = useApp();
+  const isBuyer = currentOrg?.type === 'buyer';
 
   const buyerLinks = [
     { href: "/app/buyer/dashboard", label: "Painel", icon: LayoutDashboard },
@@ -46,83 +46,129 @@ export function Sidebar() {
   const links = isBuyer ? buyerLinks : supplierLinks;
 
   return (
-    <div className="h-screen w-64 bg-sidebar text-sidebar-foreground border-r border-sidebar-border flex flex-col fixed left-0 top-0 z-20">
-      <div className="p-6 border-b border-sidebar-border">
-        <div className="flex items-center gap-2 font-display font-bold text-xl tracking-tight">
-          <div className="w-8 h-8 rounded bg-primary flex items-center justify-center text-primary-foreground">
-            H
+    <aside className="h-screen w-72 bg-sidebar text-sidebar-foreground flex flex-col fixed left-0 top-0 z-30 border-r border-sidebar-border/50">
+      <div className="p-6 border-b border-sidebar-border/50">
+        <Link href={isBuyer ? "/app/buyer/dashboard" : "/app/supplier/dashboard"}>
+          <div className="flex items-center gap-3 group cursor-pointer">
+            <div className="relative">
+              <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-primary to-primary/80 flex items-center justify-center text-primary-foreground font-bold text-lg shadow-lg shadow-primary/25 transition-transform group-hover:scale-105">
+                H
+              </div>
+              <div className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-success border-2 border-sidebar" />
+            </div>
+            <div>
+              <h1 className="font-display font-bold text-lg tracking-tight text-sidebar-foreground">Hub Pedidos</h1>
+              <p className="text-xs text-sidebar-foreground/50 font-medium">Plataforma B2B</p>
+            </div>
           </div>
-          Hub pedidos
-        </div>
+        </Link>
       </div>
 
-      <div className="flex-1 overflow-y-auto py-4 px-3 space-y-1">
-        <div className="px-3 mb-2 text-xs font-semibold uppercase text-sidebar-foreground/50 tracking-wider">
-          WORKSPACE {org?.type === 'buyer' ? 'COMPRADOR' : 'FORNECEDOR'}
+      <div className="flex-1 overflow-y-auto py-6 px-4 space-y-6 scrollbar-thin">
+        <div>
+          <div className="px-3 mb-3 flex items-center gap-2">
+            <span className="text-[11px] font-semibold uppercase text-sidebar-foreground/40 tracking-widest">
+              {isBuyer ? 'Área do Comprador' : 'Área do Fornecedor'}
+            </span>
+            <div className="flex-1 h-px bg-sidebar-border/50" />
+          </div>
+          <nav className="space-y-1">
+            {links.map((link) => {
+              const Icon = link.icon;
+              const isActive = location === link.href || (link.href !== "/" && location.startsWith(link.href));
+              return (
+                <Link key={link.href} href={link.href}>
+                  <div className={cn(
+                    "group flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 cursor-pointer",
+                    isActive 
+                      ? "bg-sidebar-primary text-sidebar-primary-foreground shadow-lg shadow-primary/20" 
+                      : "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground"
+                  )}>
+                    <Icon className={cn(
+                      "h-[18px] w-[18px] transition-transform duration-200",
+                      isActive ? "" : "group-hover:scale-110"
+                    )} />
+                    <span className="flex-1">{link.label}</span>
+                    {isActive && <ChevronRight className="h-4 w-4 opacity-50" />}
+                  </div>
+                </Link>
+              );
+            })}
+          </nav>
         </div>
-        {links.map((link) => {
-          const Icon = link.icon;
-          const isActive = location.startsWith(link.href);
-          return (
-            <Link key={link.href} href={link.href}>
-              <a className={cn(
-                "flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors",
-                isActive 
-                  ? "bg-sidebar-accent text-sidebar-accent-foreground" 
-                  : "text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground"
-              )}>
-                <Icon size={18} />
-                {link.label}
-              </a>
-            </Link>
-          );
-        })}
 
-        <div className="mt-8 px-3 mb-2 text-xs font-semibold uppercase text-sidebar-foreground/50 tracking-wider">
-          Organização
+        <div>
+          <div className="px-3 mb-3 flex items-center gap-2">
+            <span className="text-[11px] font-semibold uppercase text-sidebar-foreground/40 tracking-widest">
+              Organização
+            </span>
+            <div className="flex-1 h-px bg-sidebar-border/50" />
+          </div>
+          <nav className="space-y-1">
+            <Link href={`/app/${currentOrg?.type}/settings`}>
+              <div className="group flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground transition-all duration-200 cursor-pointer">
+                <Settings className="h-[18px] w-[18px] group-hover:rotate-45 transition-transform duration-300" />
+                <span>Configurações</span>
+              </div>
+            </Link>
+            <Link href={`/app/${currentOrg?.type}/members`}>
+              <div className="group flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground transition-all duration-200 cursor-pointer">
+                <Users className="h-[18px] w-[18px] group-hover:scale-110 transition-transform duration-200" />
+                <span>Membros</span>
+              </div>
+            </Link>
+            {isBuyer && (
+              <Link href="/app/buyer/billing">
+                <div className="group flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground transition-all duration-200 cursor-pointer">
+                  <CreditCard className="h-[18px] w-[18px] group-hover:scale-110 transition-transform duration-200" />
+                  <span>Faturamento</span>
+                </div>
+              </Link>
+            )}
+          </nav>
         </div>
-        <Link href={`/app/${org?.type}/settings`}>
-          <a className="flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground transition-colors">
-            <Settings size={18} />
-            Configurações
-          </a>
-        </Link>
-        <Link href={`/app/${org?.type}/members`}>
-          <a className="flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground transition-colors">
-            <Users size={18} />
-            Membros
-          </a>
-        </Link>
-        {isBuyer && (
-          <Link href="/app/buyer/billing">
-            <a className="flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground transition-colors">
-              <CreditCard size={18} />
-              Faturamento
-            </a>
-          </Link>
+
+        {!isBuyer && (
+          <div className="mx-1 p-4 rounded-2xl bg-gradient-to-br from-primary/20 via-primary/10 to-transparent border border-primary/20">
+            <div className="flex items-center gap-2 mb-2">
+              <Sparkles className="h-4 w-4 text-primary" />
+              <span className="text-xs font-semibold text-primary">Indique e Ganhe</span>
+            </div>
+            <p className="text-xs text-sidebar-foreground/70 mb-3 leading-relaxed">
+              Ganhe R$ 199,90 por cada comprador que se cadastrar com seu código!
+            </p>
+            <Link href="/app/supplier/dashboard">
+              <div className="text-xs font-medium text-primary hover:underline cursor-pointer">
+                Ver meu código →
+              </div>
+            </Link>
+          </div>
         )}
       </div>
 
-      <div className="p-4 border-t border-sidebar-border">
-        <div className="flex items-center gap-3 mb-4 px-2">
-          <div className="w-8 h-8 rounded-full bg-sidebar-accent flex items-center justify-center text-sm font-medium">
-            {org?.name.charAt(0)}
+      <div className="p-4 border-t border-sidebar-border/50">
+        <div className="flex items-center gap-3 mb-4 p-3 rounded-xl bg-sidebar-accent/50">
+          <div className="relative">
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-sidebar-accent to-sidebar-border flex items-center justify-center text-sm font-bold text-sidebar-foreground">
+              {currentOrg?.name.charAt(0).toUpperCase()}
+            </div>
           </div>
-          <div className="flex-1 overflow-hidden">
-            <p className="text-sm font-medium truncate">{org?.name}</p>
-            <p className="text-xs text-sidebar-foreground/50 truncate capitalize">
-              {org?.type === 'buyer' ? 'Comprador' : 'Fornecedor'}
+          <div className="flex-1 min-w-0">
+            <p className="text-sm font-semibold truncate text-sidebar-foreground">{currentOrg?.name}</p>
+            <p className="text-xs text-sidebar-foreground/50 font-medium">
+              {currentOrg?.type === 'buyer' ? 'Comprador' : 'Fornecedor'}
             </p>
           </div>
         </div>
         <button 
           onClick={logout}
-          className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-md text-sm font-medium text-sidebar-foreground/70 hover:bg-destructive/10 hover:text-destructive transition-colors"
+          className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium text-sidebar-foreground/70 hover:bg-destructive/10 hover:text-destructive transition-all duration-200"
+          data-testid="button-logout"
         >
-          <LogOut size={16} />
-          Sair
+          <LogOut className="h-4 w-4" />
+          Sair da conta
         </button>
       </div>
-    </div>
+    </aside>
   );
 }
