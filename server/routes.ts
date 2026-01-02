@@ -8,6 +8,17 @@ import { insertUserSchema, insertOrgSchema, insertProductSchema, insertRfqSchema
 import { stripeService } from "./stripeService";
 import { getStripePublishableKey } from "./stripeClient";
 
+// Generate unique referral code from org name
+function generateReferralCode(orgName: string): string {
+  const prefix = orgName
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '')
+    .substring(0, 4)
+    .padEnd(4, 'X');
+  const suffix = Math.random().toString(36).substring(2, 6).toUpperCase();
+  return `${prefix}${suffix}`;
+}
+
 // Extended Express Request with user
 declare global {
   namespace Express {
@@ -32,7 +43,7 @@ export async function registerRoutes(
   // Register
   app.post("/api/auth/register", async (req, res) => {
     try {
-      const { email, password, name, orgName, cnpj, orgType } = req.body;
+      const { email, password, name, orgName, cnpj, orgType, referralCode } = req.body;
       
       // Validate input
       if (!email || !password || !name || !orgName || !cnpj || !orgType) {
@@ -49,6 +60,15 @@ export async function registerRoutes(
       const existingOrg = await storage.getOrgByCnpj(cnpj);
       if (existingOrg) {
         return res.status(400).json({ message: "CNPJ já cadastrado" });
+      }
+
+      // Validate referral code if provided (only for buyers)
+      let referral = null;
+      if (referralCode && orgType === 'buyer') {
+        referral = await storage.getSupplierReferralByCode(referralCode.toUpperCase());
+        if (!referral || referral.isActive !== 'true') {
+          return res.status(400).json({ message: "Código de indicação inválido" });
+        }
       }
 
       // Hash password
@@ -78,6 +98,28 @@ export async function registerRoutes(
         orgId: org.id,
         role,
       });
+
+      // If buyer registered with referral code, create registration record
+      if (referral && orgType === 'buyer') {
+        await storage.createReferralRegistration({
+          referralId: referral.id,
+          buyerOrgId: org.id,
+          buyerUserId: user.id,
+          status: 'active',
+        });
+      }
+
+      // If supplier, create their referral code automatically
+      if (orgType === 'supplier') {
+        const code = generateReferralCode(org.name);
+        await storage.createSupplierReferral({
+          supplierOrgId: org.id,
+          userId: user.id,
+          code,
+          commissionRate: '5.00',
+          isActive: 'true',
+        });
+      }
 
       // Auto-login after registration
       req.login(user, (err) => {
@@ -475,6 +517,27 @@ export async function registerRoutes(
         status: 'pending',
       });
 
+      // Check if buyer was referred by a supplier and create commission entry
+      const referralRegistration = await storage.getReferralRegistrationByBuyer(user.currentOrgId);
+      if (referralRegistration && referralRegistration.status === 'active') {
+        const referral = await storage.getSupplierReferral(referralRegistration.referralId);
+        if (referral && referral.isActive === 'true') {
+          const rate = parseFloat(referral.commissionRate || '5');
+          const orderAmt = parseFloat(totalAmount.toString());
+          const commissionAmt = (orderAmt * rate / 100);
+          
+          await storage.createCommissionEntry({
+            referralId: referral.id,
+            referralRegistrationId: referralRegistration.id,
+            purchaseOrderId: order.id,
+            orderAmount: orderAmt.toFixed(2),
+            commissionRate: rate.toFixed(2),
+            commissionAmount: commissionAmt.toFixed(2),
+            status: 'pending',
+          });
+        }
+      }
+
       res.json(order);
     } catch (error) {
       console.error("Create order error:", error);
@@ -669,6 +732,154 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Subscription check error:", error);
       res.status(500).json({ message: "Erro ao verificar assinatura" });
+    }
+  });
+
+  // ===== REFERRAL & COMMISSIONS =====
+
+  // Get supplier's referral profile
+  app.get("/api/referral/profile", requireAuth, async (req, res) => {
+    try {
+      const user = req.user!;
+      if (!user.currentOrgId) {
+        return res.status(400).json({ message: "Nenhuma organização selecionada" });
+      }
+
+      const org = await storage.getOrg(user.currentOrgId);
+      if (org?.type !== 'supplier') {
+        return res.status(403).json({ message: "Apenas fornecedores têm acesso a esta funcionalidade" });
+      }
+
+      let referral = await storage.getSupplierReferralByUser(user.id, user.currentOrgId);
+      
+      // Create referral if doesn't exist
+      if (!referral) {
+        const code = generateReferralCode(org.name);
+        referral = await storage.createSupplierReferral({
+          supplierOrgId: user.currentOrgId,
+          userId: user.id,
+          code,
+          commissionRate: '5.00',
+          isActive: 'true',
+        });
+      }
+
+      res.json(referral);
+    } catch (error) {
+      console.error("Get referral profile error:", error);
+      res.status(500).json({ message: "Erro ao buscar perfil de indicação" });
+    }
+  });
+
+  // Update supplier's referral profile
+  app.put("/api/referral/profile", requireAuth, async (req, res) => {
+    try {
+      const user = req.user!;
+      if (!user.currentOrgId) {
+        return res.status(400).json({ message: "Nenhuma organização selecionada" });
+      }
+
+      const org = await storage.getOrg(user.currentOrgId);
+      if (org?.type !== 'supplier') {
+        return res.status(403).json({ message: "Apenas fornecedores têm acesso" });
+      }
+
+      const referral = await storage.getSupplierReferralByUser(user.id, user.currentOrgId);
+      if (!referral) {
+        return res.status(404).json({ message: "Perfil de indicação não encontrado" });
+      }
+
+      const { isActive } = req.body;
+      const updated = await storage.updateSupplierReferral(referral.id, { isActive });
+      res.json(updated);
+    } catch (error) {
+      console.error("Update referral profile error:", error);
+      res.status(500).json({ message: "Erro ao atualizar perfil" });
+    }
+  });
+
+  // Get referred companies (registrations)
+  app.get("/api/referral/registrations", requireAuth, async (req, res) => {
+    try {
+      const user = req.user!;
+      if (!user.currentOrgId) {
+        return res.status(400).json({ message: "Nenhuma organização selecionada" });
+      }
+
+      const org = await storage.getOrg(user.currentOrgId);
+      if (org?.type !== 'supplier') {
+        return res.status(403).json({ message: "Apenas fornecedores têm acesso" });
+      }
+
+      const referral = await storage.getSupplierReferralByUser(user.id, user.currentOrgId);
+      if (!referral) {
+        return res.json([]);
+      }
+
+      const registrations = await storage.getReferralRegistrationsByReferral(referral.id);
+      
+      // Enrich with org data
+      const enriched = await Promise.all(registrations.map(async (reg) => {
+        const buyerOrg = await storage.getOrg(reg.buyerOrgId);
+        return {
+          ...reg,
+          buyerOrgName: buyerOrg?.name || 'Empresa',
+          buyerOrgCnpj: buyerOrg?.cnpj || '',
+        };
+      }));
+
+      res.json(enriched);
+    } catch (error) {
+      console.error("Get registrations error:", error);
+      res.status(500).json({ message: "Erro ao buscar indicados" });
+    }
+  });
+
+  // Get commission entries
+  app.get("/api/referral/commissions", requireAuth, async (req, res) => {
+    try {
+      const user = req.user!;
+      if (!user.currentOrgId) {
+        return res.status(400).json({ message: "Nenhuma organização selecionada" });
+      }
+
+      const org = await storage.getOrg(user.currentOrgId);
+      if (org?.type !== 'supplier') {
+        return res.status(403).json({ message: "Apenas fornecedores têm acesso" });
+      }
+
+      const referral = await storage.getSupplierReferralByUser(user.id, user.currentOrgId);
+      if (!referral) {
+        return res.json({ entries: [], stats: { pending: '0.00', earned: '0.00', paid: '0.00', total: '0.00' } });
+      }
+
+      const entries = await storage.getCommissionEntriesByReferral(referral.id);
+      const stats = await storage.getCommissionStats(referral.id);
+
+      res.json({ entries, stats });
+    } catch (error) {
+      console.error("Get commissions error:", error);
+      res.status(500).json({ message: "Erro ao buscar comissões" });
+    }
+  });
+
+  // Validate referral code (public endpoint)
+  app.get("/api/referral/validate/:code", async (req, res) => {
+    try {
+      const { code } = req.params;
+      const referral = await storage.getSupplierReferralByCode(code.toUpperCase());
+      
+      if (!referral || referral.isActive !== 'true') {
+        return res.json({ valid: false });
+      }
+
+      const org = await storage.getOrg(referral.supplierOrgId);
+      res.json({ 
+        valid: true, 
+        supplierName: org?.name || 'Fornecedor',
+      });
+    } catch (error) {
+      res.json({ valid: false });
     }
   });
 
