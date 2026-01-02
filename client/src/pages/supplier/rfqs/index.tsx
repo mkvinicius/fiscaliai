@@ -21,8 +21,8 @@ export default function SupplierRFQList() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold font-display tracking-tight">RFQ Inbox</h1>
-          <p className="text-muted-foreground">Respond to requests from potential customers.</p>
+          <h1 className="text-3xl font-bold font-display tracking-tight">Caixa de Entrada (RFQs)</h1>
+          <p className="text-muted-foreground">Responda a solicitações de potenciais clientes.</p>
         </div>
       </div>
 
@@ -30,21 +30,21 @@ export default function SupplierRFQList() {
         <div className="relative flex-1 max-w-sm">
           <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
           <Input 
-            placeholder="Search RFQs..." 
+            placeholder="Buscar RFQs..." 
             className="pl-9" 
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
         </div>
         <Button variant="outline" className="gap-2">
-          <Filter size={16} /> Filter
+          <Filter size={16} /> Filtrar
         </Button>
       </div>
 
       <DataTable 
         columns={[
-          { header: "Customer", accessorKey: "orgId", cell: () => "Acme Corp (Buyer)" },
-          { header: "Title", accessorKey: "title", className: "font-medium" },
+          { header: "Cliente", accessorKey: "orgId", cell: () => "Acme Corp (Comprador)" },
+          { header: "Título", accessorKey: "title", className: "font-medium" },
           { 
             header: "Status", 
             cell: (row) => {
@@ -54,20 +54,26 @@ export default function SupplierRFQList() {
                 closed: "bg-orange-100 text-orange-700",
                 awarded: "bg-blue-100 text-blue-700",
               };
+               const labels = {
+                draft: "RASCUNHO",
+                open: "ABERTA",
+                closed: "FECHADA",
+                awarded: "CONCLUÍDA",
+              }
               return (
                 <Badge variant="secondary" className={colors[row.status] || ""}>
-                  {row.status.toUpperCase()}
+                  {labels[row.status]}
                 </Badge>
               )
             }
           },
-          { header: "Items", cell: (row) => row.items.length },
-          { header: "Due Date", accessorKey: "dueDate", cell: (row) => new Date(row.dueDate).toLocaleDateString() },
+          { header: "Itens", cell: (row) => row.items.length },
+          { header: "Vencimento", accessorKey: "dueDate", cell: (row) => new Date(row.dueDate).toLocaleDateString('pt-BR') },
           { 
-            header: "Actions", 
+            header: "Ações", 
             cell: (row) => (
               <Button size="sm" onClick={(e) => { e.stopPropagation(); setLocation(`/app/supplier/rfqs/${row.id}`); }}>
-                Respond
+                Responder
               </Button>
             ),
             className: "w-[100px]"

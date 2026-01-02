@@ -24,23 +24,23 @@ export function Sidebar() {
   const isBuyer = org?.type === 'buyer';
 
   const buyerLinks = [
-    { href: "/app/buyer/dashboard", label: "Dashboard", icon: LayoutDashboard },
-    { href: "/app/buyer/analytics", label: "Analytics", icon: BarChart3 },
-    { href: "/app/buyer/products", label: "Products", icon: Package },
-    { href: "/app/buyer/movements", label: "Inventory", icon: ArrowRightLeft },
-    { href: "/app/buyer/rfqs", label: "RFQs", icon: FileText },
-    { href: "/app/buyer/orders", label: "Purchase Orders", icon: ShoppingCart },
-    { href: "/app/buyer/suppliers", label: "Suppliers", icon: Truck },
-    { href: "/app/buyer/messages", label: "Messages", icon: MessageSquare },
+    { href: "/app/buyer/dashboard", label: "Painel", icon: LayoutDashboard },
+    { href: "/app/buyer/analytics", label: "Análises", icon: BarChart3 },
+    { href: "/app/buyer/products", label: "Produtos", icon: Package },
+    { href: "/app/buyer/movements", label: "Estoque", icon: ArrowRightLeft },
+    { href: "/app/buyer/rfqs", label: "Cotações (RFQs)", icon: FileText },
+    { href: "/app/buyer/orders", label: "Pedidos de Compra", icon: ShoppingCart },
+    { href: "/app/buyer/suppliers", label: "Fornecedores", icon: Truck },
+    { href: "/app/buyer/messages", label: "Mensagens", icon: MessageSquare },
   ];
 
   const supplierLinks = [
-    { href: "/app/supplier/dashboard", label: "Dashboard", icon: LayoutDashboard },
-    { href: "/app/supplier/rfqs", label: "Inbox (RFQs)", icon: FileText },
-    { href: "/app/supplier/quotes", label: "My Quotes", icon: FileText },
-    { href: "/app/supplier/orders", label: "Sales Orders", icon: ShoppingCart },
-    { href: "/app/supplier/customers", label: "Customers", icon: Users },
-    { href: "/app/supplier/messages", label: "Messages", icon: MessageSquare },
+    { href: "/app/supplier/dashboard", label: "Painel", icon: LayoutDashboard },
+    { href: "/app/supplier/rfqs", label: "Caixa de Entrada", icon: FileText },
+    { href: "/app/supplier/quotes", label: "Minhas Cotações", icon: FileText },
+    { href: "/app/supplier/orders", label: "Pedidos de Venda", icon: ShoppingCart },
+    { href: "/app/supplier/customers", label: "Clientes", icon: Users },
+    { href: "/app/supplier/messages", label: "Mensagens", icon: MessageSquare },
   ];
 
   const links = isBuyer ? buyerLinks : supplierLinks;
@@ -58,7 +58,7 @@ export function Sidebar() {
 
       <div className="flex-1 overflow-y-auto py-4 px-3 space-y-1">
         <div className="px-3 mb-2 text-xs font-semibold uppercase text-sidebar-foreground/50 tracking-wider">
-          {org?.type.toUpperCase()} WORKSPACE
+          WORKSPACE {org?.type === 'buyer' ? 'COMPRADOR' : 'FORNECEDOR'}
         </div>
         {links.map((link) => {
           const Icon = link.icon;
@@ -79,25 +79,25 @@ export function Sidebar() {
         })}
 
         <div className="mt-8 px-3 mb-2 text-xs font-semibold uppercase text-sidebar-foreground/50 tracking-wider">
-          Organization
+          Organização
         </div>
         <Link href={`/app/${org?.type}/settings`}>
           <a className="flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground transition-colors">
             <Settings size={18} />
-            Settings
+            Configurações
           </a>
         </Link>
         <Link href={`/app/${org?.type}/members`}>
           <a className="flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground transition-colors">
             <Users size={18} />
-            Members
+            Membros
           </a>
         </Link>
         {isBuyer && (
           <Link href="/app/buyer/billing">
             <a className="flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground transition-colors">
               <CreditCard size={18} />
-              Billing
+              Faturamento
             </a>
           </Link>
         )}
@@ -110,7 +110,9 @@ export function Sidebar() {
           </div>
           <div className="flex-1 overflow-hidden">
             <p className="text-sm font-medium truncate">{org?.name}</p>
-            <p className="text-xs text-sidebar-foreground/50 truncate capitalize">{org?.type}</p>
+            <p className="text-xs text-sidebar-foreground/50 truncate capitalize">
+              {org?.type === 'buyer' ? 'Comprador' : 'Fornecedor'}
+            </p>
           </div>
         </div>
         <button 
@@ -118,7 +120,7 @@ export function Sidebar() {
           className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-md text-sm font-medium text-sidebar-foreground/70 hover:bg-destructive/10 hover:text-destructive transition-colors"
         >
           <LogOut size={16} />
-          Sign Out
+          Sair
         </button>
       </div>
     </div>

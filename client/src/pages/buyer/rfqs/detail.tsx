@@ -18,10 +18,10 @@ export default function BuyerRFQDetail() {
   const rfq = rfqs.find(r => r.id === rfqId);
   const receivedQuotes = quotes.filter(q => q.rfqId === rfqId);
 
-  if (!rfq) return <div>RFQ Not Found</div>;
+  if (!rfq) return <div>RFQ Não Encontrada</div>;
 
-  const getSupplierName = (orgId: string) => orgs.find(o => o.id === orgId)?.name || "Unknown Supplier";
-  const getProductName = (productId: string) => products.find(p => p.id === productId)?.name || "Unknown Product";
+  const getSupplierName = (orgId: string) => orgs.find(o => o.id === orgId)?.name || "Fornecedor Desconhecido";
+  const getProductName = (productId: string) => products.find(p => p.id === productId)?.name || "Produto Desconhecido";
 
   const handleAward = (quoteId: string) => {
     const quote = receivedQuotes.find(q => q.id === quoteId);
@@ -40,7 +40,7 @@ export default function BuyerRFQDetail() {
       history: [{ status: 'pending', date: new Date().toISOString(), userId: currentUser!.id }]
     });
 
-    toast({ title: "Order Created", description: `PO sent to ${getSupplierName(quote.supplierOrgId)}` });
+    toast({ title: "Pedido Criado", description: `Pedido enviado para ${getSupplierName(quote.supplierOrgId)}` });
   };
 
   return (
@@ -54,34 +54,34 @@ export default function BuyerRFQDetail() {
              <h1 className="text-2xl font-bold font-display">{rfq.title}</h1>
              <Badge variant="outline">{rfq.status.toUpperCase()}</Badge>
           </div>
-          <p className="text-muted-foreground">Created {new Date(rfq.createdAt).toLocaleDateString()} • Due {new Date(rfq.dueDate).toLocaleDateString()}</p>
+          <p className="text-muted-foreground">Criado em {new Date(rfq.createdAt).toLocaleDateString('pt-BR')} • Vence em {new Date(rfq.dueDate).toLocaleDateString('pt-BR')}</p>
         </div>
       </div>
 
       <Tabs defaultValue="overview" className="w-full">
         <TabsList>
-          <TabsTrigger value="overview">Overview</TabsTrigger>
+          <TabsTrigger value="overview">Visão Geral</TabsTrigger>
           <TabsTrigger value="quotes">
-            Quotes Received 
+            Cotações Recebidas 
             <Badge variant="secondary" className="ml-2 h-5 w-5 rounded-full p-0 flex items-center justify-center text-[10px]">
               {receivedQuotes.length}
             </Badge>
           </TabsTrigger>
-          <TabsTrigger value="compare" disabled={receivedQuotes.length < 2}>Compare & Award</TabsTrigger>
+          <TabsTrigger value="compare" disabled={receivedQuotes.length < 2}>Comparar & Premiar</TabsTrigger>
         </TabsList>
 
         <TabsContent value="overview" className="space-y-6">
           <Card>
             <CardHeader>
-              <CardTitle>Line Items</CardTitle>
+              <CardTitle>Itens Solicitados</CardTitle>
             </CardHeader>
             <CardContent>
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Product</TableHead>
-                    <TableHead>Quantity</TableHead>
-                    <TableHead>Notes</TableHead>
+                    <TableHead>Produto</TableHead>
+                    <TableHead>Quantidade</TableHead>
+                    <TableHead>Notas</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -99,7 +99,7 @@ export default function BuyerRFQDetail() {
 
            <Card>
             <CardHeader>
-              <CardTitle>Invited Suppliers</CardTitle>
+              <CardTitle>Fornecedores Convidados</CardTitle>
             </CardHeader>
             <CardContent>
                <div className="flex gap-2 flex-wrap">
@@ -116,7 +116,7 @@ export default function BuyerRFQDetail() {
         <TabsContent value="quotes">
            {receivedQuotes.length === 0 ? (
              <div className="text-center py-12 border-2 border-dashed rounded-lg">
-               <p className="text-muted-foreground">No quotes received yet.</p>
+               <p className="text-muted-foreground">Nenhuma cotação recebida ainda.</p>
              </div>
            ) : (
              <div className="grid md:grid-cols-2 gap-4">
@@ -125,22 +125,22 @@ export default function BuyerRFQDetail() {
                    <CardHeader className="flex flex-row items-center justify-between pb-2">
                      <CardTitle className="text-lg">{getSupplierName(quote.supplierOrgId)}</CardTitle>
                      <div className="text-xl font-bold font-mono">
-                       ${quote.totalAmount.toLocaleString()}
+                       {quote.totalAmount.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
                      </div>
                    </CardHeader>
                    <CardContent>
                      <div className="space-y-2 mb-4">
                        <div className="flex justify-between text-sm">
-                         <span className="text-muted-foreground">Items Quoted:</span>
+                         <span className="text-muted-foreground">Itens Cotados:</span>
                          <span>{quote.items.length}/{rfq.items.length}</span>
                        </div>
                        <div className="flex justify-between text-sm">
-                         <span className="text-muted-foreground">Submitted:</span>
-                         <span>{new Date(quote.submittedAt || "").toLocaleDateString()}</span>
+                         <span className="text-muted-foreground">Enviado em:</span>
+                         <span>{new Date(quote.submittedAt || "").toLocaleDateString('pt-BR')}</span>
                        </div>
                      </div>
                      <Button className="w-full gap-2" onClick={() => handleAward(quote.id)}>
-                       <Trophy className="h-4 w-4" /> Award PO
+                       <Trophy className="h-4 w-4" /> Premiar Pedido
                      </Button>
                    </CardContent>
                  </Card>
@@ -152,8 +152,8 @@ export default function BuyerRFQDetail() {
         <TabsContent value="compare">
           <Card>
             <CardHeader>
-              <CardTitle>Side-by-Side Comparison</CardTitle>
-              <CardDescription>Compare pricing per item across suppliers.</CardDescription>
+              <CardTitle>Comparativo Lado a Lado</CardTitle>
+              <CardDescription>Compare preços por item entre os fornecedores.</CardDescription>
             </CardHeader>
             <CardContent>
               <Table>
@@ -186,9 +186,9 @@ export default function BuyerRFQDetail() {
 
                         return (
                           <TableCell key={quote.id} className={isCheapest ? "bg-green-50/50 dark:bg-green-900/10" : ""}>
-                            <div className="font-mono">${price.toFixed(2)}</div>
-                            <div className="text-xs text-muted-foreground">Total: ${total.toFixed(2)}</div>
-                            {isCheapest && <Badge variant="outline" className="text-[10px] text-green-600 border-green-200 bg-green-50 h-4 px-1 mt-1">Best Price</Badge>}
+                            <div className="font-mono">R$ {price.toFixed(2)}</div>
+                            <div className="text-xs text-muted-foreground">Total: R$ {total.toFixed(2)}</div>
+                            {isCheapest && <Badge variant="outline" className="text-[10px] text-green-600 border-green-200 bg-green-50 h-4 px-1 mt-1">Melhor Preço</Badge>}
                           </TableCell>
                         );
                       })}
@@ -200,7 +200,7 @@ export default function BuyerRFQDetail() {
                        const isLowestTotal = q.totalAmount === Math.min(...receivedQuotes.map(x => x.totalAmount));
                        return (
                         <TableCell key={q.id} className="text-lg">
-                          ${q.totalAmount.toLocaleString()}
+                          {q.totalAmount.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
                           {isLowestTotal && <CheckCircle2 className="inline ml-2 h-4 w-4 text-green-600" />}
                         </TableCell>
                        )
@@ -211,7 +211,7 @@ export default function BuyerRFQDetail() {
                     {receivedQuotes.map(q => (
                       <TableCell key={q.id}>
                         <Button size="sm" className="w-full" onClick={() => handleAward(q.id)}>
-                          Award PO
+                          Premiar Pedido
                         </Button>
                       </TableCell>
                     ))}

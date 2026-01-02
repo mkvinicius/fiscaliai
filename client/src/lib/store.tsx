@@ -4,31 +4,31 @@ import { useToast } from '@/hooks/use-toast';
 
 // Initial Mock Data
 const INITIAL_ORGS: Org[] = [
-  { id: 'org-1', name: 'Acme Corp (Buyer)', cnpj: '12.345.678/0001-90', type: 'buyer', currency: 'BRL', locale: 'pt-BR' },
-  { id: 'org-2', name: 'Global Supplies (Supplier)', cnpj: '98.765.432/0001-10', type: 'supplier', currency: 'BRL', locale: 'pt-BR', referralCode: 'SUPPLY10' },
-  { id: 'org-3', name: 'Fast Parts Ltda (Supplier)', cnpj: '11.222.333/0001-11', type: 'supplier', currency: 'BRL', locale: 'pt-BR' },
+  { id: 'org-1', name: 'Acme Corp (Comprador)', cnpj: '12.345.678/0001-90', type: 'buyer', currency: 'BRL', locale: 'pt-BR' },
+  { id: 'org-2', name: 'Global Supplies (Fornecedor)', cnpj: '98.765.432/0001-10', type: 'supplier', currency: 'BRL', locale: 'pt-BR', referralCode: 'SUPPLY10' },
+  { id: 'org-3', name: 'Fast Parts Ltda (Fornecedor)', cnpj: '11.222.333/0001-11', type: 'supplier', currency: 'BRL', locale: 'pt-BR' },
 ];
 
 const INITIAL_USERS: User[] = [
   { 
     id: 'user-1', 
     email: 'buyer@acme.com', 
-    name: 'Alice Buyer', 
+    name: 'Alice Compradora', 
     currentOrgId: 'org-1',
     roles: { 'org-1': 'buyer_owner' }
   },
   { 
     id: 'user-2', 
     email: 'sales@global.com', 
-    name: 'Bob Supplier', 
+    name: 'Roberto Vendas', 
     currentOrgId: 'org-2',
     roles: { 'org-2': 'supplier_owner' }
   }
 ];
 
 const INITIAL_PRODUCTS: Product[] = [
-  { id: 'prod-1', orgId: 'org-1', name: 'Steel Pipe 10mm', sku: 'SP-10', unit: 'm', minQty: 100, targetQty: 500, currentQty: 120, price: 50 },
-  { id: 'prod-2', orgId: 'org-1', name: 'Copper Wire', sku: 'CW-05', unit: 'kg', minQty: 50, targetQty: 200, currentQty: 20, price: 150 }, // Low stock
+  { id: 'prod-1', orgId: 'org-1', name: 'Tubo de Aço 10mm', sku: 'SP-10', unit: 'm', minQty: 100, targetQty: 500, currentQty: 120, price: 50 },
+  { id: 'prod-2', orgId: 'org-1', name: 'Fio de Cobre', sku: 'CW-05', unit: 'kg', minQty: 50, targetQty: 200, currentQty: 20, price: 150 }, // Low stock
 ];
 
 interface AppState {
@@ -96,9 +96,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const user = state.users.find(u => u.email === email);
     if (user) {
       setState(prev => ({ ...prev, currentUser: user }));
-      toast({ title: "Welcome back!", description: `Logged in as ${user.name}` });
+      toast({ title: "Bem-vindo de volta!", description: `Logado como ${user.name}` });
     } else {
-      toast({ title: "Login Failed", description: "User not found (try buyer@acme.com or sales@global.com)", variant: "destructive" });
+      toast({ title: "Falha no Login", description: "Usuário não encontrado (tente buyer@acme.com ou sales@global.com)", variant: "destructive" });
     }
   };
 
@@ -115,7 +115,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         ...prev,
         currentUser: { ...prev.currentUser!, currentOrgId: orgId }
       }));
-      toast({ title: "Organization Switched" });
+      toast({ title: "Organização Alternada" });
     }
   };
 
@@ -127,7 +127,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const addProduct = (product: Product) => {
     setState(prev => ({ ...prev, products: [...prev.products, product] }));
-    toast({ title: "Product Created" });
+    toast({ title: "Produto Criado" });
   };
 
   const addMovement = (movement: StockMovement) => {
@@ -145,22 +145,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       });
       return { ...prev, movements: [...prev.movements, movement], products };
     });
-    toast({ title: "Stock Updated" });
+    toast({ title: "Estoque Atualizado" });
   };
 
   const createRFQ = (rfq: RFQ) => {
     setState(prev => ({ ...prev, rfqs: [...prev.rfqs, rfq] }));
-    toast({ title: "RFQ Sent", description: `Sent to ${rfq.supplierIds.length} suppliers` });
+    toast({ title: "RFQ Enviada", description: `Enviada para ${rfq.supplierIds.length} fornecedores` });
   };
 
   const submitQuote = (quote: Quote) => {
     setState(prev => ({ ...prev, quotes: [...prev.quotes, quote] }));
-    toast({ title: "Quote Submitted" });
+    toast({ title: "Cotação Enviada" });
   };
 
   const createOrder = (order: PurchaseOrder) => {
     setState(prev => ({ ...prev, orders: [...prev.orders, order] }));
-    toast({ title: "Order Created" });
+    toast({ title: "Pedido Criado" });
   };
 
   const updateOrderStatus = (orderId: string, status: PurchaseOrder['status']) => {
@@ -172,7 +172,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
          history: [...o.history, { status, date: new Date().toISOString(), userId: prev.currentUser?.id || 'sys' }] 
        } : o)
      }));
-     toast({ title: `Order ${status}` });
+     toast({ title: `Pedido ${status}` });
   };
 
   const sendMessage = (message: Message) => {

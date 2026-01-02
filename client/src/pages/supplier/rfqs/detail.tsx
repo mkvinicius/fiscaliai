@@ -29,13 +29,13 @@ export default function SupplierRFQDetail() {
       setQuoteItems(rfq.items.map(item => ({
         rfqItemId: item.id,
         price: 0,
-        leadTime: '7 days',
+        leadTime: '7 dias',
         notes: ''
       })));
     }
   }, [rfq]);
 
-  if (!rfq) return <div>RFQ Not Found</div>;
+  if (!rfq) return <div>RFQ Não Encontrada</div>;
 
   const handleUpdateItem = (index: number, field: string, value: any) => {
     const newItems = [...quoteItems];
@@ -63,7 +63,7 @@ export default function SupplierRFQDetail() {
       });
       
       setIsLoading(false);
-      toast({ title: "Quote Sent Successfully!" });
+      toast({ title: "Cotação enviada com sucesso!" });
       setLocation("/app/supplier/rfqs");
     }, 1000);
   };
@@ -71,7 +71,7 @@ export default function SupplierRFQDetail() {
   // Helper to get product name (mock lookup, ideally stored in item or fetched via ID)
   const getProductName = (productId: string) => {
     const p = products.find(p => p.id === productId);
-    return p ? `${p.name} (${p.sku})` : "Unknown Product";
+    return p ? `${p.name} (${p.sku})` : "Produto Desconhecido";
   };
 
   return (
@@ -84,10 +84,10 @@ export default function SupplierRFQDetail() {
           <div className="flex items-center gap-3">
              <h1 className="text-2xl font-bold font-display">{rfq.title}</h1>
              <Badge variant={existingQuote ? "default" : "secondary"}>
-                {existingQuote ? "Responded" : "Pending Response"}
+                {existingQuote ? "Respondida" : "Pendente"}
              </Badge>
           </div>
-          <p className="text-muted-foreground">Due by {new Date(rfq.dueDate).toLocaleDateString()}</p>
+          <p className="text-muted-foreground">Vence em {new Date(rfq.dueDate).toLocaleDateString('pt-BR')}</p>
         </div>
       </div>
 
@@ -97,26 +97,26 @@ export default function SupplierRFQDetail() {
              <div className="h-12 w-12 rounded-full bg-primary/20 flex items-center justify-center text-primary mb-4">
                <CheckCircle2Icon className="h-6 w-6" />
              </div>
-             <h3 className="text-xl font-bold">Quote Submitted</h3>
+             <h3 className="text-xl font-bold">Cotação Enviada</h3>
              <p className="text-muted-foreground max-w-sm mt-2">
-               You submitted a quote for {new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(existingQuote.totalAmount)}.
-               Waiting for buyer decision.
+               Você enviou uma cotação de {existingQuote.totalAmount.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}.
+               Aguardando decisão do comprador.
              </p>
            </CardContent>
          </Card>
       ) : (
         <Tabs defaultValue="manual" className="w-full">
           <TabsList className="grid w-full grid-cols-3 mb-8">
-            <TabsTrigger value="manual">Manual Entry</TabsTrigger>
+            <TabsTrigger value="manual">Preenchimento Manual</TabsTrigger>
             <TabsTrigger value="csv" disabled className="opacity-50">Upload CSV (Pro)</TabsTrigger>
-            <TabsTrigger value="paste" disabled className="opacity-50">Paste Text (AI)</TabsTrigger>
+            <TabsTrigger value="paste" disabled className="opacity-50">Colar Texto (IA)</TabsTrigger>
           </TabsList>
   
           <TabsContent value="manual">
             <Card>
               <CardHeader>
-                <CardTitle>Enter Pricing</CardTitle>
-                <CardDescription>Fill in your unit price and lead time for each item.</CardDescription>
+                <CardTitle>Inserir Preços</CardTitle>
+                <CardDescription>Preencha seu preço unitário e prazo de entrega para cada item.</CardDescription>
               </CardHeader>
               <CardContent className="space-y-6">
                 {rfq.items.map((item, index) => (
@@ -124,12 +124,12 @@ export default function SupplierRFQDetail() {
                     <div className="md:col-span-4 space-y-2">
                       <Label className="text-muted-foreground">Item</Label>
                       <div className="font-medium">{getProductName(item.productId)}</div>
-                      <div className="text-sm text-muted-foreground">Qty: {item.quantity} {item.unit}</div>
+                      <div className="text-sm text-muted-foreground">Qtd: {item.quantity} {item.unit}</div>
                       {item.notes && <div className="text-xs bg-secondary p-2 rounded">{item.notes}</div>}
                     </div>
                     
                     <div className="md:col-span-3 space-y-2">
-                      <Label>Unit Price ($)</Label>
+                      <Label>Preço Unit. (R$)</Label>
                       <Input 
                         type="number" 
                         min="0"
@@ -140,18 +140,18 @@ export default function SupplierRFQDetail() {
                     </div>
   
                     <div className="md:col-span-3 space-y-2">
-                      <Label>Lead Time</Label>
+                      <Label>Prazo de Entrega</Label>
                       <Input 
                         value={quoteItems[index]?.leadTime || ''}
                         onChange={(e) => handleUpdateItem(index, 'leadTime', e.target.value)}
-                        placeholder="e.g. 7 days"
+                        placeholder="ex: 7 dias"
                       />
                     </div>
   
                      <div className="md:col-span-2 space-y-2">
                       <Label>Total</Label>
                       <div className="h-10 flex items-center px-3 bg-secondary/50 rounded-md font-mono text-sm">
-                        ${((quoteItems[index]?.price || 0) * item.quantity).toFixed(2)}
+                        R$ {((quoteItems[index]?.price || 0) * item.quantity).toFixed(2)}
                       </div>
                     </div>
                   </div>
@@ -161,11 +161,11 @@ export default function SupplierRFQDetail() {
   
             <div className="flex justify-end gap-4 mt-6">
               <Button variant="outline" onClick={() => window.history.back()}>
-                Cancel
+                Cancelar
               </Button>
               <Button onClick={handleSubmit} disabled={isLoading}>
                 {isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                Submit Quote
+                Enviar Cotação
               </Button>
             </div>
           </TabsContent>

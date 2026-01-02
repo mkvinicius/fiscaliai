@@ -17,10 +17,10 @@ export default function Landing() {
           
           <div className="flex items-center gap-4">
             <Link href="/auth/login">
-              <Button variant="ghost" className="text-sm font-medium">Log in</Button>
+              <Button variant="ghost" className="text-sm font-medium">Entrar</Button>
             </Link>
             <Link href="/auth/signup">
-              <Button className="text-sm font-medium">Get Started</Button>
+              <Button className="text-sm font-medium">Começar Agora</Button>
             </Link>
           </div>
         </div>
@@ -34,27 +34,27 @@ export default function Landing() {
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75"></span>
               <span className="relative inline-flex rounded-full h-2 w-2 bg-primary"></span>
             </span>
-            Live Demo Available
+            Demo Disponível
           </div>
           
           <h1 className="font-display font-bold text-5xl md:text-7xl tracking-tight mb-6 bg-gradient-to-r from-foreground to-foreground/60 bg-clip-text text-transparent">
-            The Operating System for <br/> Modern Procurement
+            O Sistema Operacional para <br/> Compras Modernas
           </h1>
           
           <p className="text-xl text-muted-foreground mb-10 max-w-2xl mx-auto leading-relaxed">
-            Manage RFQs, orders, and supplier relationships in one unified platform. 
-            Built for scaling teams who need more than spreadsheets.
+            Gerencie cotações (RFQs), pedidos e relacionamentos com fornecedores em uma plataforma unificada. 
+            Feito para times que precisam de mais do que planilhas.
           </p>
           
           <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
             <Link href="/auth/signup">
               <Button size="lg" className="h-12 px-8 text-base">
-                Start Free Trial <ArrowRight className="ml-2 h-4 w-4" />
+                Teste Grátis <ArrowRight className="ml-2 h-4 w-4" />
               </Button>
             </Link>
             <Link href="/auth/login">
               <Button size="lg" variant="outline" className="h-12 px-8 text-base bg-background">
-                View Demo
+                Ver Demonstração
               </Button>
             </Link>
           </div>
@@ -71,18 +71,18 @@ export default function Landing() {
           <div className="grid md:grid-cols-3 gap-8">
             <FeatureCard 
               icon={Zap}
-              title="Instant RFQs"
-              description="Create and send quote requests to hundreds of suppliers in seconds. Compare responses automatically."
+              title="Cotações Instantâneas"
+              description="Crie e envie pedidos de cotação para centenas de fornecedores em segundos. Compare respostas automaticamente."
             />
             <FeatureCard 
               icon={ShieldCheck}
-              title="Audit & Compliance"
-              description="Full traceability of every decision. Keep your procurement process transparent and audit-ready."
+              title="Auditoria & Compliance"
+              description="Rastreabilidade total de cada decisão. Mantenha seu processo de compras transparente e pronto para auditorias."
             />
             <FeatureCard 
               icon={Globe2}
-              title="Supplier Portal"
-              description="Give your suppliers a professional interface to submit quotes, reducing email back-and-forth."
+              title="Portal do Fornecedor"
+              description="Dê aos seus fornecedores uma interface profissional para enviar propostas, reduzindo o vai-e-vem de emails."
             />
           </div>
         </div>

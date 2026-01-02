@@ -20,12 +20,12 @@ export default function RFQList() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold font-display tracking-tight">Requests for Quotation</h1>
-          <p className="text-muted-foreground">Manage your sourcing events.</p>
+          <h1 className="text-3xl font-bold font-display tracking-tight">Cotações (RFQs)</h1>
+          <p className="text-muted-foreground">Gerencie seus eventos de compras.</p>
         </div>
         <Link href="/app/buyer/rfqs/new">
           <Button className="gap-2">
-            <Plus size={16} /> Create RFQ
+            <Plus size={16} /> Nova Cotação
           </Button>
         </Link>
       </div>
@@ -34,20 +34,20 @@ export default function RFQList() {
         <div className="relative flex-1 max-w-sm">
           <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
           <Input 
-            placeholder="Search RFQs..." 
+            placeholder="Buscar RFQs..." 
             className="pl-9" 
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
         </div>
         <Button variant="outline" className="gap-2">
-          <Filter size={16} /> Filter
+          <Filter size={16} /> Filtrar
         </Button>
       </div>
 
       <DataTable 
         columns={[
-          { header: "Title", accessorKey: "title", className: "font-medium" },
+          { header: "Título", accessorKey: "title", className: "font-medium" },
           { 
             header: "Status", 
             cell: (row) => {
@@ -57,22 +57,28 @@ export default function RFQList() {
                 closed: "bg-orange-100 text-orange-700",
                 awarded: "bg-green-100 text-green-700",
               };
+              const labels = {
+                draft: "RASCUNHO",
+                open: "ABERTA",
+                closed: "FECHADA",
+                awarded: "CONCLUÍDA",
+              }
               return (
                 <Badge variant="secondary" className={colors[row.status] || ""}>
-                  {row.status.toUpperCase()}
+                  {labels[row.status]}
                 </Badge>
               )
             }
           },
-          { header: "Created", accessorKey: "createdAt", cell: (row) => new Date(row.createdAt).toLocaleDateString() },
-          { header: "Due Date", accessorKey: "dueDate", cell: (row) => new Date(row.dueDate).toLocaleDateString() },
-          { header: "Items", cell: (row) => row.items.length },
-          { header: "Suppliers", cell: (row) => row.supplierIds.length },
+          { header: "Criado em", accessorKey: "createdAt", cell: (row) => new Date(row.createdAt).toLocaleDateString('pt-BR') },
+          { header: "Vencimento", accessorKey: "dueDate", cell: (row) => new Date(row.dueDate).toLocaleDateString('pt-BR') },
+          { header: "Itens", cell: (row) => row.items.length },
+          { header: "Fornecedores", cell: (row) => row.supplierIds.length },
           { 
-            header: "Actions", 
+            header: "Ações", 
             cell: (row) => (
               <Button variant="ghost" size="sm" onClick={(e) => { e.stopPropagation(); setLocation(`/app/buyer/rfqs/${row.id}`); }}>
-                <Eye className="h-4 w-4 mr-2" /> View
+                <Eye className="h-4 w-4 mr-2" /> Ver
               </Button>
             ),
             className: "w-[100px]"

@@ -75,23 +75,23 @@ export default function NewRFQ() {
           <ArrowLeft className="h-4 w-4" />
         </Button>
         <div>
-          <h1 className="text-2xl font-bold font-display">Create RFQ</h1>
-          <p className="text-muted-foreground">Request quotes from suppliers.</p>
+          <h1 className="text-2xl font-bold font-display">Criar Cotação (RFQ)</h1>
+          <p className="text-muted-foreground">Solicite orçamentos para fornecedores.</p>
         </div>
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-8">
         <Card>
           <CardHeader>
-            <CardTitle>Basic Information</CardTitle>
+            <CardTitle>Informações Básicas</CardTitle>
           </CardHeader>
           <CardContent className="grid md:grid-cols-2 gap-6">
             <div className="space-y-2">
-              <Label htmlFor="title">RFQ Title</Label>
-              <Input id="title" name="title" required placeholder="e.g. Q3 Office Supplies Restock" />
+              <Label htmlFor="title">Título da Cotação</Label>
+              <Input id="title" name="title" required placeholder="ex: Reposição Materiais Q3" />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="dueDate">Response Due Date</Label>
+              <Label htmlFor="dueDate">Data de Vencimento</Label>
               <Input id="dueDate" name="dueDate" type="date" required />
             </div>
           </CardContent>
@@ -99,27 +99,27 @@ export default function NewRFQ() {
 
         <Card>
           <CardHeader className="flex flex-row items-center justify-between">
-            <CardTitle>Line Items</CardTitle>
+            <CardTitle>Itens da Cotação</CardTitle>
             <Button type="button" size="sm" onClick={handleAddItem}>
-              <Plus className="mr-2 h-4 w-4" /> Add Item
+              <Plus className="mr-2 h-4 w-4" /> Adicionar Item
             </Button>
           </CardHeader>
           <CardContent className="space-y-4">
             {selectedItems.length === 0 ? (
               <div className="text-center py-8 text-muted-foreground border-2 border-dashed rounded-lg">
-                No items added. Click "Add Item" to start.
+                Nenhum item adicionado. Clique em "Adicionar Item" para começar.
               </div>
             ) : (
               selectedItems.map((item, index) => (
                 <div key={index} className="flex gap-4 items-start p-4 border rounded-lg bg-secondary/10">
                   <div className="flex-1 space-y-2">
-                    <Label>Product</Label>
+                    <Label>Produto</Label>
                     <Select 
                       value={item.productId} 
                       onValueChange={(val) => handleUpdateItem(index, 'productId', val)}
                     >
                       <SelectTrigger>
-                        <SelectValue placeholder="Select product" />
+                        <SelectValue placeholder="Selecione o produto" />
                       </SelectTrigger>
                       <SelectContent>
                         {products.map(p => (
@@ -129,7 +129,7 @@ export default function NewRFQ() {
                     </Select>
                   </div>
                   <div className="w-24 space-y-2">
-                    <Label>Qty</Label>
+                    <Label>Qtd</Label>
                     <Input 
                       type="number" 
                       value={item.qty} 
@@ -137,9 +137,9 @@ export default function NewRFQ() {
                     />
                   </div>
                    <div className="flex-1 space-y-2">
-                    <Label>Notes (Optional)</Label>
+                    <Label>Notas (Opcional)</Label>
                     <Input 
-                      placeholder="Specific requirements..."
+                      placeholder="Ex: Requisitos específicos..."
                       value={item.notes} 
                       onChange={(e) => handleUpdateItem(index, 'notes', e.target.value)} 
                     />
@@ -161,8 +161,8 @@ export default function NewRFQ() {
 
         <Card>
           <CardHeader>
-            <CardTitle>Select Suppliers</CardTitle>
-            <CardDescription>Who should receive this request?</CardDescription>
+            <CardTitle>Selecionar Fornecedores</CardTitle>
+            <CardDescription>Quem deve receber esta solicitação?</CardDescription>
           </CardHeader>
           <CardContent>
             <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -190,11 +190,11 @@ export default function NewRFQ() {
 
         <div className="flex justify-end gap-4">
           <Button type="button" variant="outline" onClick={() => window.history.back()}>
-            Cancel
+            Cancelar
           </Button>
           <Button type="submit" disabled={isLoading || selectedItems.length === 0 || selectedSuppliers.length === 0}>
             {isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            Send RFQ
+            Enviar RFQ
           </Button>
         </div>
       </form>

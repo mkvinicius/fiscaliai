@@ -24,7 +24,7 @@ export function Topbar() {
           <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
           <input 
             type="text" 
-            placeholder="Search..." 
+            placeholder="Buscar..." 
             className="w-full bg-secondary/50 rounded-md pl-9 pr-4 py-2 text-sm outline-none focus:ring-1 focus:ring-primary border border-transparent focus:border-border transition-all"
           />
         </div>
@@ -38,7 +38,7 @@ export function Topbar() {
         >
           <Sun className="h-5 w-5 rotate-0 scale-100 transition-all dark:-rotate-90 dark:scale-0" />
           <Moon className="absolute h-5 w-5 rotate-90 scale-0 transition-all dark:rotate-0 dark:scale-100" />
-          <span className="sr-only">Toggle theme</span>
+          <span className="sr-only">Alternar tema</span>
         </Button>
 
         <Button variant="ghost" size="icon" className="relative">
@@ -54,7 +54,7 @@ export function Topbar() {
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-56">
-            <DropdownMenuLabel>Switch Organization</DropdownMenuLabel>
+            <DropdownMenuLabel>Alternar Organização</DropdownMenuLabel>
             <DropdownMenuSeparator />
             {orgs.map(org => {
                // Only show orgs user belongs to
@@ -72,7 +72,7 @@ export function Topbar() {
             })}
             <DropdownMenuSeparator />
             <DropdownMenuItem>
-              + Create New Organization
+              + Criar Nova Organização
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -97,10 +97,10 @@ export function Topbar() {
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
             <DropdownMenuItem>
-              Profile
+              Perfil
             </DropdownMenuItem>
             <DropdownMenuItem>
-              Settings
+              Configurações
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

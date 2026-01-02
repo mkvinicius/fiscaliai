@@ -41,16 +41,16 @@ export default function Login() {
               P
             </div>
           </div>
-          <CardTitle className="text-2xl font-display font-bold">Welcome back</CardTitle>
+          <CardTitle className="text-2xl font-display font-bold">Bem-vindo de volta</CardTitle>
           <CardDescription>
-            Enter your email to access your workspace
+            Digite seu email para acessar seu workspace
           </CardDescription>
         </CardHeader>
         <CardContent>
           <Tabs defaultValue="buyer" className="w-full">
             <TabsList className="grid w-full grid-cols-2 mb-6">
-              <TabsTrigger value="buyer" onClick={() => setEmail("buyer@acme.com")}>Buyer Demo</TabsTrigger>
-              <TabsTrigger value="supplier" onClick={() => setEmail("sales@global.com")}>Supplier Demo</TabsTrigger>
+              <TabsTrigger value="buyer" onClick={() => setEmail("buyer@acme.com")}>Demo Comprador</TabsTrigger>
+              <TabsTrigger value="supplier" onClick={() => setEmail("sales@global.com")}>Demo Fornecedor</TabsTrigger>
             </TabsList>
             
             <form onSubmit={handleLogin} className="space-y-4">
@@ -59,7 +59,7 @@ export default function Login() {
                 <Input 
                   id="email" 
                   type="email" 
-                  placeholder="name@company.com" 
+                  placeholder="nome@empresa.com" 
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   required 
@@ -67,23 +67,23 @@ export default function Login() {
               </div>
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <Label htmlFor="password">Password</Label>
-                  <a href="#" className="text-xs text-primary hover:underline">Forgot password?</a>
+                  <Label htmlFor="password">Senha</Label>
+                  <a href="#" className="text-xs text-primary hover:underline">Esqueceu a senha?</a>
                 </div>
                 <Input id="password" type="password" value="password" disabled />
-                <p className="text-[10px] text-muted-foreground">Any password works in demo mode</p>
+                <p className="text-[10px] text-muted-foreground">Qualquer senha funciona no modo demo</p>
               </div>
               
               <Button type="submit" className="w-full" disabled={isLoading}>
                 {isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                Sign In
+                Entrar
               </Button>
             </form>
           </Tabs>
         </CardContent>
         <CardFooter className="flex justify-center border-t p-4 bg-muted/20">
           <p className="text-xs text-muted-foreground text-center">
-            Don't have an account? <a href="/auth/signup" className="text-primary hover:underline">Start free trial</a>
+            Não tem uma conta? <a href="/auth/signup" className="text-primary hover:underline">Teste grátis</a>
           </p>
         </CardFooter>
       </Card>

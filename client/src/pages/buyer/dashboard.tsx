@@ -8,10 +8,10 @@ import { Link } from "wouter";
 
 const CHART_DATA = [
   { name: "Jan", spend: 4000 },
-  { name: "Feb", spend: 3000 },
+  { name: "Fev", spend: 3000 },
   { name: "Mar", spend: 2000 },
-  { name: "Apr", spend: 2780 },
-  { name: "May", spend: 1890 },
+  { name: "Abr", spend: 2780 },
+  { name: "Mai", spend: 1890 },
   { name: "Jun", spend: 2390 },
   { name: "Jul", spend: 3490 },
 ];
@@ -26,53 +26,53 @@ export default function BuyerDashboard() {
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-3xl font-bold font-display tracking-tight">Dashboard</h1>
+        <h1 className="text-3xl font-bold font-display tracking-tight">Painel de Controle</h1>
         <div className="flex gap-2">
           <Link href="/app/buyer/rfqs/new">
-            <Button>Create RFQ</Button>
+            <Button>Criar Cotação</Button>
           </Link>
           <Link href="/app/buyer/movements/new">
-            <Button variant="outline">Add Movement</Button>
+            <Button variant="outline">Novo Movimento</Button>
           </Link>
         </div>
       </div>
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <KPICard 
-          title="Total Spend (YTD)" 
-          value="$12,345.00" 
+          title="Gasto Total (Anual)" 
+          value="R$ 12.345,00" 
           icon={DollarSign}
           trend={{ value: 12, isPositive: true }}
-          description="vs last month"
+          description="vs mês anterior"
         />
         <KPICard 
-          title="Open RFQs" 
+          title="Cotações Abertas" 
           value={openRFQsCount} 
           icon={FileText}
-          description="Awaiting quotes"
+          description="Aguardando resposta"
         />
         <KPICard 
-          title="Pending Orders" 
+          title="Pedidos Pendentes" 
           value={pendingOrdersCount} 
           icon={ShoppingCart}
-          description="Need confirmation"
+          description="Aguardando confirmação"
         />
         <KPICard 
-          title="Low Stock Items" 
+          title="Estoque Baixo" 
           value={lowStockCount} 
           icon={Package}
           trend={{ value: 5, isPositive: false }}
           className={lowStockCount > 0 ? "border-red-200 bg-red-50 dark:bg-red-950/20 dark:border-red-900" : ""}
-          description="Requires reorder"
+          description="Requer reposição"
         />
       </div>
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-7">
         <Card className="col-span-4">
           <CardHeader>
-            <CardTitle>Spend Overview</CardTitle>
+            <CardTitle>Visão Geral de Gastos</CardTitle>
             <CardDescription>
-              Monthly procurement spend for the current fiscal year.
+              Gasto mensal de compras no ano fiscal atual.
             </CardDescription>
           </CardHeader>
           <CardContent className="pl-2">
@@ -98,7 +98,7 @@ export default function BuyerDashboard() {
                     fontSize={12} 
                     tickLine={false} 
                     axisLine={false} 
-                    tickFormatter={(value) => `$${value}`} 
+                    tickFormatter={(value) => `R$${value}`} 
                   />
                   <Tooltip 
                     contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 12px rgba(0,0,0,0.1)' }}
@@ -119,9 +119,9 @@ export default function BuyerDashboard() {
 
         <Card className="col-span-3">
           <CardHeader>
-            <CardTitle>Action Items</CardTitle>
+            <CardTitle>Ações Necessárias</CardTitle>
             <CardDescription>
-              Tasks requiring your attention.
+              Tarefas que requerem sua atenção.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -132,10 +132,10 @@ export default function BuyerDashboard() {
                     <Package size={16} />
                   </div>
                   <div className="flex-1">
-                    <p className="text-sm font-medium">Reorder needed</p>
-                    <p className="text-xs text-muted-foreground">{lowStockCount} items below min quantity</p>
+                    <p className="text-sm font-medium">Reposição necessária</p>
+                    <p className="text-xs text-muted-foreground">{lowStockCount} itens abaixo do mínimo</p>
                   </div>
-                  <Button size="sm" variant="secondary" className="h-8">View</Button>
+                  <Button size="sm" variant="secondary" className="h-8">Ver</Button>
                 </div>
               )}
               
@@ -144,10 +144,10 @@ export default function BuyerDashboard() {
                   <TrendingUp size={16} />
                 </div>
                 <div className="flex-1">
-                  <p className="text-sm font-medium">Review Q3 Forecast</p>
-                  <p className="text-xs text-muted-foreground">Generated 2 days ago</p>
+                  <p className="text-sm font-medium">Revisar Previsão Q3</p>
+                  <p className="text-xs text-muted-foreground">Gerado há 2 dias</p>
                 </div>
-                <Button size="sm" variant="ghost" className="h-8">View</Button>
+                <Button size="sm" variant="ghost" className="h-8">Ver</Button>
               </div>
 
                <div className="flex items-center gap-4 p-3 rounded-lg border border-border">
@@ -155,10 +155,10 @@ export default function BuyerDashboard() {
                   <FileText size={16} />
                 </div>
                 <div className="flex-1">
-                  <p className="text-sm font-medium">Draft RFQ: Office Supplies</p>
-                  <p className="text-xs text-muted-foreground">Created yesterday by You</p>
+                  <p className="text-sm font-medium">Rascunho: Material de Escritório</p>
+                  <p className="text-xs text-muted-foreground">Criado ontem por Você</p>
                 </div>
-                <Button size="sm" variant="ghost" className="h-8">Resume</Button>
+                <Button size="sm" variant="ghost" className="h-8">Retomar</Button>
               </div>
             </div>
           </CardContent>

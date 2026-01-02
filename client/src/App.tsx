@@ -32,7 +32,7 @@ function Placeholder({ title }: { title: string }) {
       </div>
       <h1 className="text-2xl font-bold font-display">{title}</h1>
       <p className="text-muted-foreground max-w-md">
-        This page is part of the premium prototype scope and will be implemented in the next batch.
+        Esta página faz parte do escopo premium do protótipo e será implementada na próxima etapa.
       </p>
     </div>
   );
@@ -55,11 +55,11 @@ function AppRoutes() {
              <Route path="/app/buyer/rfqs" component={RFQList} />
              <Route path="/app/buyer/rfqs/new" component={NewRFQ} />
              <Route path="/app/buyer/rfqs/:id" component={BuyerRFQDetail} />
-             <Route path="/app/buyer/movements" component={() => <Placeholder title="Inventory Movements" />} />
-             <Route path="/app/buyer/orders" component={() => <Placeholder title="Purchase Orders" />} />
-             <Route path="/app/buyer/suppliers" component={() => <Placeholder title="Supplier Directory" />} />
-             <Route path="/app/buyer/messages" component={() => <Placeholder title="Messages" />} />
-             <Route path="/app/buyer/analytics" component={() => <Placeholder title="Analytics" />} />
+             <Route path="/app/buyer/movements" component={() => <Placeholder title="Movimentações de Estoque" />} />
+             <Route path="/app/buyer/orders" component={() => <Placeholder title="Pedidos de Compra" />} />
+             <Route path="/app/buyer/suppliers" component={() => <Placeholder title="Diretório de Fornecedores" />} />
+             <Route path="/app/buyer/messages" component={() => <Placeholder title="Mensagens" />} />
+             <Route path="/app/buyer/analytics" component={() => <Placeholder title="Análises" />} />
           </Switch>
         </DashboardLayout>
       </Route>
@@ -71,8 +71,8 @@ function AppRoutes() {
              <Route path="/app/supplier/dashboard" component={SupplierDashboard} />
              <Route path="/app/supplier/rfqs" component={SupplierRFQList} />
              <Route path="/app/supplier/rfqs/:id" component={SupplierRFQDetail} />
-             <Route path="/app/supplier/quotes" component={() => <Placeholder title="My Quotes" />} />
-             <Route path="/app/supplier/orders" component={() => <Placeholder title="Sales Orders" />} />
+             <Route path="/app/supplier/quotes" component={() => <Placeholder title="Minhas Cotações" />} />
+             <Route path="/app/supplier/orders" component={() => <Placeholder title="Pedidos de Venda" />} />
           </Switch>
         </DashboardLayout>
       </Route>
