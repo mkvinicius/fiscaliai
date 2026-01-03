@@ -198,31 +198,35 @@ export default function BuyerDashboard() {
               </div>
             )}
             
-            <div className="flex items-center gap-3 sm:gap-4 p-3 sm:p-4 rounded-xl border transition-all hover:bg-muted/50 active:scale-[0.98]">
-              <div className="h-10 w-10 rounded-xl bg-blue-500/10 flex items-center justify-center text-blue-500 shrink-0">
-                <TrendingUp className="h-5 w-5" />
+            <Link href="/app/buyer/analytics" className="block">
+              <div className="flex items-center gap-3 sm:gap-4 p-3 sm:p-4 rounded-xl border transition-all hover:bg-muted/50 active:scale-[0.98]">
+                <div className="h-10 w-10 rounded-xl bg-blue-500/10 flex items-center justify-center text-blue-500 shrink-0">
+                  <TrendingUp className="h-5 w-5" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-semibold">Revisar Previsão Q3</p>
+                  <p className="text-xs text-muted-foreground">Gerado há 2 dias</p>
+                </div>
+                <Button size="sm" variant="ghost" className="rounded-lg shrink-0 h-8 px-3">
+                  Ver
+                </Button>
               </div>
-              <div className="flex-1 min-w-0">
-                <p className="text-sm font-semibold">Revisar Previsão Q3</p>
-                <p className="text-xs text-muted-foreground">Gerado há 2 dias</p>
-              </div>
-              <Button size="sm" variant="ghost" className="rounded-lg shrink-0 h-8 px-3">
-                Ver
-              </Button>
-            </div>
+            </Link>
 
-            <div className="flex items-center gap-3 sm:gap-4 p-3 sm:p-4 rounded-xl border transition-all hover:bg-muted/50 active:scale-[0.98]">
-              <div className="h-10 w-10 rounded-xl bg-violet-500/10 flex items-center justify-center text-violet-500 shrink-0">
-                <FileText className="h-5 w-5" />
+            <Link href="/app/buyer/rfqs/new" className="block">
+              <div className="flex items-center gap-3 sm:gap-4 p-3 sm:p-4 rounded-xl border transition-all hover:bg-muted/50 active:scale-[0.98]">
+                <div className="h-10 w-10 rounded-xl bg-violet-500/10 flex items-center justify-center text-violet-500 shrink-0">
+                  <FileText className="h-5 w-5" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-semibold">Rascunho: Material de Escritório</p>
+                  <p className="text-xs text-muted-foreground">Criado ontem por Você</p>
+                </div>
+                <Button size="sm" variant="ghost" className="rounded-lg shrink-0 h-8 px-3">
+                  Retomar
+                </Button>
               </div>
-              <div className="flex-1 min-w-0">
-                <p className="text-sm font-semibold">Rascunho: Material de Escritório</p>
-                <p className="text-xs text-muted-foreground">Criado ontem por Você</p>
-              </div>
-              <Button size="sm" variant="ghost" className="rounded-lg shrink-0 h-8 px-3">
-                Retomar
-              </Button>
-            </div>
+            </Link>
 
             {lowStockCount === 0 && (
               <div className="flex items-center gap-3 sm:gap-4 p-3 sm:p-4 rounded-xl border border-success/20 bg-success/5">
