@@ -34,6 +34,8 @@ import PurchaseOrderDetail from "@/pages/buyer/orders/detail"; // New Import
 import SupplierDashboard from "@/pages/supplier/dashboard";
 import SupplierRFQList from "@/pages/supplier/rfqs/index";
 import SupplierRFQDetail from "@/pages/supplier/rfqs/detail";
+import SupplierQuotesList from "@/pages/supplier/quotes/index";
+import SupplierOrdersList from "@/pages/supplier/orders/index";
 
 // Placeholder for missing pages
 function Placeholder({ title }: { title: string }) {
@@ -85,8 +87,8 @@ function AppRoutes() {
              <Route path="/app/supplier/dashboard" component={SupplierDashboard} />
              <Route path="/app/supplier/rfqs" component={SupplierRFQList} />
              <Route path="/app/supplier/rfqs/:id" component={SupplierRFQDetail} />
-             <Route path="/app/supplier/quotes" component={() => <Placeholder title="Minhas Cotações" />} />
-             <Route path="/app/supplier/orders" component={() => <Placeholder title="Pedidos de Venda" />} />
+             <Route path="/app/supplier/quotes" component={SupplierQuotesList} />
+             <Route path="/app/supplier/orders" component={SupplierOrdersList} />
           </Switch>
         </DashboardLayout>
       </Route>
