@@ -67,40 +67,51 @@ export default function BuyerDashboard() {
 
       {/* KPIs - 2x2 no mobile, 4 colunas no desktop */}
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:gap-6 lg:grid-cols-4">
-        <KPICard 
-          title="Gasto Anual" 
-          value="R$ 12.345" 
-          icon={DollarSign}
-          trend={{ value: 12, isPositive: true }}
-          description="vs mês anterior"
-          data-testid="kpi-total-spend"
-        />
-        <KPICard 
-          title="RFQs Abertas" 
-          value={openRFQsCount} 
-          icon={FileText}
-          description="Aguardando"
-          iconClassName="bg-blue-500/10 text-blue-500"
-          data-testid="kpi-open-rfqs"
-        />
-        <KPICard 
-          title="Pedidos" 
-          value={pendingOrdersCount} 
-          icon={ShoppingCart}
-          description="Pendentes"
-          iconClassName="bg-amber-500/10 text-amber-500"
-          data-testid="kpi-pending-orders"
-        />
-        <KPICard 
-          title="Estoque Baixo" 
-          value={lowStockCount} 
-          trend={lowStockCount > 0 ? { value: 5, isPositive: false } : undefined}
-          className={lowStockCount > 0 ? "border-destructive/30 bg-destructive/5" : ""}
-          iconClassName={lowStockCount > 0 ? "bg-destructive/10 text-destructive" : "bg-orange-500/10 text-orange-500"}
-          icon={Package}
-          description="Reposição"
-          data-testid="kpi-low-stock"
-        />
+        <Link href="/app/buyer/analytics" className="block">
+          <KPICard 
+            title="Gasto Anual" 
+            value="R$ 12.345" 
+            icon={DollarSign}
+            trend={{ value: 12, isPositive: true }}
+            description="vs mês anterior"
+            className="cursor-pointer hover:border-primary/30 transition-colors"
+            data-testid="kpi-total-spend"
+          />
+        </Link>
+        <Link href="/app/buyer/rfqs" className="block">
+          <KPICard 
+            title="RFQs Abertas" 
+            value={openRFQsCount} 
+            icon={FileText}
+            description="Aguardando"
+            iconClassName="bg-blue-500/10 text-blue-500"
+            className="cursor-pointer hover:border-primary/30 transition-colors"
+            data-testid="kpi-open-rfqs"
+          />
+        </Link>
+        <Link href="/app/buyer/orders" className="block">
+          <KPICard 
+            title="Pedidos" 
+            value={pendingOrdersCount} 
+            icon={ShoppingCart}
+            description="Pendentes"
+            iconClassName="bg-amber-500/10 text-amber-500"
+            className="cursor-pointer hover:border-primary/30 transition-colors"
+            data-testid="kpi-pending-orders"
+          />
+        </Link>
+        <Link href="/app/buyer/products" className="block">
+          <KPICard 
+            title="Estoque Baixo" 
+            value={lowStockCount} 
+            trend={lowStockCount > 0 ? { value: 5, isPositive: false } : undefined}
+            className={`cursor-pointer hover:border-primary/30 transition-colors ${lowStockCount > 0 ? "border-destructive/30 bg-destructive/5" : ""}`}
+            iconClassName={lowStockCount > 0 ? "bg-destructive/10 text-destructive" : "bg-orange-500/10 text-orange-500"}
+            icon={Package}
+            description="Reposição"
+            data-testid="kpi-low-stock"
+          />
+        </Link>
       </div>
 
       {/* Cards - empilhados no mobile, lado a lado no desktop */}
