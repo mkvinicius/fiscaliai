@@ -2,11 +2,12 @@ import { useState } from "react";
 import { DataTable } from "@/components/ui/data-table";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Search, Filter, FileText, ArrowRight, Sparkles } from "lucide-react";
+import { Search, Filter, FileText, ArrowRight, Sparkles, Clock } from "lucide-react";
 import { useLocation } from "wouter";
 import { Badge } from "@/components/ui/badge";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
+import { Card, CardContent } from "@/components/ui/card";
 
 export default function SupplierRFQList() {
   const [search, setSearch] = useState("");
@@ -34,21 +35,80 @@ export default function SupplierRFQList() {
     awarded: { label: "Concluída", className: "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400" },
   };
 
+  const MobileRFQCard = (row: any, index: number) => {
+    const invite = rfqInvites.find((i: any) => i.rfqId === row.id);
+    const isNew = invite?.status === 'pending';
+    const isOverdue = new Date(row.dueDate) < new Date();
+    const isUrgent = !isOverdue && new Date(row.dueDate) < new Date(Date.now() + 2 * 24 * 60 * 60 * 1000);
+    const config = statusConfig[row.status] || statusConfig.draft;
+
+    return (
+      <Card 
+        className="premium-shadow-sm active:scale-[0.98] transition-all"
+        data-testid={`card-rfq-${row.id}`}
+      >
+        <CardContent className="p-4">
+          <div className="flex items-start gap-3">
+            <div className={`h-12 w-12 rounded-xl flex items-center justify-center shrink-0 ${isNew ? "bg-primary/10 text-primary" : "bg-blue-500/10 text-blue-500"}`}>
+              {isNew ? <Sparkles className="h-6 w-6" /> : <FileText className="h-6 w-6" />}
+            </div>
+            <div className="flex-1 min-w-0">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h3 className="font-semibold text-base truncate">{row.title}</h3>
+                    {isNew && (
+                      <Badge className="bg-primary hover:bg-primary text-[10px] h-5 px-2 rounded-md shrink-0">
+                        Novo
+                      </Badge>
+                    )}
+                  </div>
+                  <p className="text-xs text-muted-foreground mt-0.5">{row.items?.length || 0} itens</p>
+                </div>
+                <Badge variant="secondary" className={`rounded-md font-medium text-[10px] shrink-0 ${config.className}`}>
+                  {config.label}
+                </Badge>
+              </div>
+              
+              <div className="flex items-center justify-between mt-3 pt-3 border-t">
+                <div className="flex items-center gap-1.5 text-xs">
+                  <Clock className="h-3.5 w-3.5 text-muted-foreground" />
+                  <span className={`${isOverdue ? "text-destructive font-medium" : isUrgent ? "text-amber-600 dark:text-amber-400 font-medium" : "text-muted-foreground"}`}>
+                    {isOverdue ? "Vencido" : isUrgent ? "Urgente • " : "Vence "} 
+                    {new Date(row.dueDate).toLocaleDateString('pt-BR')}
+                  </span>
+                </div>
+                <Button 
+                  size="sm" 
+                  className="gap-1.5 rounded-lg h-8 px-3 shadow-md shadow-primary/20"
+                  onClick={(e) => { e.stopPropagation(); handleView(row); }}
+                  data-testid={`button-respond-rfq-${row.id}`}
+                >
+                  Responder <ArrowRight className="h-3 w-3" />
+                </Button>
+              </div>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+    );
+  };
+
   return (
-    <div className="space-y-8">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div className="space-y-6 sm:space-y-8">
+      <div className="flex flex-col gap-4">
         <div>
-          <h1 className="text-3xl font-bold font-display tracking-tight" data-testid="title-supplier-rfqs">
+          <h1 className="text-2xl sm:text-3xl font-bold font-display tracking-tight" data-testid="title-supplier-rfqs">
             Caixa de Entrada
           </h1>
-          <p className="text-muted-foreground mt-1">
+          <p className="text-muted-foreground mt-1 text-sm sm:text-base">
             Responda a solicitações de potenciais clientes
           </p>
         </div>
       </div>
 
-      <div className="flex items-center gap-3">
-        <div className="relative flex-1 max-w-md">
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+        <div className="relative flex-1">
           <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input 
             placeholder="Buscar cotações..." 
@@ -140,6 +200,7 @@ export default function SupplierRFQList() {
         isLoading={isLoading}
         onRowClick={(row: any) => handleView(row)}
         emptyMessage="Nenhuma cotação recebida ainda."
+        mobileCard={MobileRFQCard}
       />
     </div>
   );

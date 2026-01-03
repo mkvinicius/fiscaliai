@@ -2,7 +2,7 @@ import { useState } from "react";
 import { DataTable } from "@/components/ui/data-table";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Search, Filter, ShoppingCart, ArrowRight, Package, TrendingUp } from "lucide-react";
+import { Search, Filter, ShoppingCart, ArrowRight, Package, TrendingUp, Clock } from "lucide-react";
 import { useLocation } from "wouter";
 import { Badge } from "@/components/ui/badge";
 import { useQuery } from "@tanstack/react-query";
@@ -31,9 +31,56 @@ export default function SupplierOrdersList() {
     cancelled: { label: "Cancelado", className: "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400" },
   };
 
+  const MobileOrderCard = (row: any, index: number) => {
+    const config = statusConfig[row.status] || statusConfig.pending;
+    
+    return (
+      <Card className="premium-shadow-sm active:scale-[0.98] transition-all">
+        <CardContent className="p-4">
+          <div className="flex items-start gap-3">
+            <div className="h-12 w-12 rounded-xl bg-primary/10 flex items-center justify-center text-primary shrink-0">
+              <ShoppingCart className="h-6 w-6" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0 flex-1">
+                  <h3 className="font-semibold text-base">#{row.id?.slice(-6) || 'N/A'}</h3>
+                  <p className="text-xs text-muted-foreground mt-0.5 truncate">{row.buyerName || 'Comprador'}</p>
+                </div>
+                <Badge variant="secondary" className={`rounded-md font-medium text-[10px] shrink-0 ${config.className}`}>
+                  {config.label}
+                </Badge>
+              </div>
+              
+              <div className="flex items-center justify-between mt-3 pt-3 border-t">
+                <div className="flex items-center gap-3">
+                  <span className="font-semibold text-sm">
+                    R$ {(row.totalValue || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                  </span>
+                  <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                    <Clock className="h-3 w-3" />
+                    {row.createdAt ? new Date(row.createdAt).toLocaleDateString('pt-BR') : '-'}
+                  </div>
+                </div>
+                <Button 
+                  size="sm" 
+                  variant="ghost"
+                  className="gap-1 rounded-lg h-8 px-2"
+                  data-testid={`button-view-order-${row.id}`}
+                >
+                  Ver <ArrowRight className="h-3 w-3" />
+                </Button>
+              </div>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+    );
+  };
+
   return (
-    <div className="space-y-8">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div className="space-y-6 sm:space-y-8">
+      <div className="flex flex-col gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold font-display tracking-tight" data-testid="title-orders">
             Pedidos de Venda
@@ -44,42 +91,42 @@ export default function SupplierOrdersList() {
         </div>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid grid-cols-3 gap-3 sm:gap-4">
         <Card className="premium-shadow-sm">
-          <CardContent className="p-4 sm:p-6">
-            <div className="flex items-center gap-3">
-              <div className="h-10 w-10 rounded-xl bg-blue-500/10 flex items-center justify-center text-blue-500">
+          <CardContent className="p-3 sm:p-6">
+            <div className="flex flex-col sm:flex-row items-center gap-2 sm:gap-3">
+              <div className="h-10 w-10 rounded-xl bg-blue-500/10 flex items-center justify-center text-blue-500 shrink-0">
                 <ShoppingCart className="h-5 w-5" />
               </div>
-              <div>
-                <p className="text-2xl font-bold">{filteredOrders.length}</p>
-                <p className="text-xs text-muted-foreground">Total de pedidos</p>
+              <div className="text-center sm:text-left">
+                <p className="text-xl sm:text-2xl font-bold">{filteredOrders.length}</p>
+                <p className="text-[10px] sm:text-xs text-muted-foreground">Total</p>
               </div>
             </div>
           </CardContent>
         </Card>
         <Card className="premium-shadow-sm">
-          <CardContent className="p-4 sm:p-6">
-            <div className="flex items-center gap-3">
-              <div className="h-10 w-10 rounded-xl bg-amber-500/10 flex items-center justify-center text-amber-500">
+          <CardContent className="p-3 sm:p-6">
+            <div className="flex flex-col sm:flex-row items-center gap-2 sm:gap-3">
+              <div className="h-10 w-10 rounded-xl bg-amber-500/10 flex items-center justify-center text-amber-500 shrink-0">
                 <Package className="h-5 w-5" />
               </div>
-              <div>
-                <p className="text-2xl font-bold">{filteredOrders.filter((o: any) => o.status === 'pending').length}</p>
-                <p className="text-xs text-muted-foreground">Pendentes</p>
+              <div className="text-center sm:text-left">
+                <p className="text-xl sm:text-2xl font-bold">{filteredOrders.filter((o: any) => o.status === 'pending').length}</p>
+                <p className="text-[10px] sm:text-xs text-muted-foreground">Pendentes</p>
               </div>
             </div>
           </CardContent>
         </Card>
         <Card className="premium-shadow-sm">
-          <CardContent className="p-4 sm:p-6">
-            <div className="flex items-center gap-3">
-              <div className="h-10 w-10 rounded-xl bg-emerald-500/10 flex items-center justify-center text-emerald-500">
+          <CardContent className="p-3 sm:p-6">
+            <div className="flex flex-col sm:flex-row items-center gap-2 sm:gap-3">
+              <div className="h-10 w-10 rounded-xl bg-emerald-500/10 flex items-center justify-center text-emerald-500 shrink-0">
                 <TrendingUp className="h-5 w-5" />
               </div>
-              <div>
-                <p className="text-2xl font-bold">{filteredOrders.filter((o: any) => o.status === 'delivered').length}</p>
-                <p className="text-xs text-muted-foreground">Entregues</p>
+              <div className="text-center sm:text-left">
+                <p className="text-xl sm:text-2xl font-bold">{filteredOrders.filter((o: any) => o.status === 'delivered').length}</p>
+                <p className="text-[10px] sm:text-xs text-muted-foreground">Entregues</p>
               </div>
             </div>
           </CardContent>
@@ -104,12 +151,12 @@ export default function SupplierOrdersList() {
 
       {filteredOrders.length === 0 && !isLoading ? (
         <Card className="premium-shadow-md">
-          <CardContent className="py-16 text-center">
-            <div className="h-16 w-16 rounded-2xl bg-muted/50 flex items-center justify-center mx-auto mb-4">
-              <ShoppingCart className="h-8 w-8 text-muted-foreground/50" />
+          <CardContent className="py-12 sm:py-16 text-center">
+            <div className="h-14 w-14 sm:h-16 sm:w-16 rounded-2xl bg-muted/50 flex items-center justify-center mx-auto mb-4">
+              <ShoppingCart className="h-7 w-7 sm:h-8 sm:w-8 text-muted-foreground/50" />
             </div>
-            <h3 className="font-semibold text-lg mb-2">Nenhum pedido recebido</h3>
-            <p className="text-muted-foreground text-sm max-w-md mx-auto">
+            <h3 className="font-semibold text-base sm:text-lg mb-2">Nenhum pedido recebido</h3>
+            <p className="text-muted-foreground text-xs sm:text-sm max-w-md mx-auto px-4">
               Seus pedidos de venda aparecerão aqui quando compradores aceitarem suas cotações.
             </p>
           </CardContent>
@@ -176,6 +223,7 @@ export default function SupplierOrdersList() {
           data={filteredOrders}
           isLoading={isLoading}
           emptyMessage="Nenhum pedido encontrado."
+          mobileCard={MobileOrderCard}
         />
       )}
     </div>

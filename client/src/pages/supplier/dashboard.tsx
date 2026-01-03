@@ -56,25 +56,27 @@ export default function SupplierDashboard() {
   };
 
   return (
-    <div className="space-y-8">
-      <div className="flex items-center justify-between">
+    <div className="space-y-6 sm:space-y-8">
+      {/* Header - mobile optimizado */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold font-display tracking-tight" data-testid="title-supplier-dashboard">
+          <h1 className="text-2xl sm:text-3xl font-bold font-display tracking-tight" data-testid="title-supplier-dashboard">
             Painel do Fornecedor
           </h1>
-          <p className="text-muted-foreground mt-1">
+          <p className="text-muted-foreground mt-1 text-sm sm:text-base">
             Gerencie suas cotações e acompanhe suas vendas
           </p>
         </div>
         <Link href="/app/supplier/rfqs">
-          <Button className="gap-2 shadow-lg shadow-primary/20" data-testid="button-view-rfqs">
+          <Button className="w-full sm:w-auto gap-2 shadow-lg shadow-primary/20 h-11 sm:h-10" data-testid="button-view-rfqs">
             <FileText className="h-4 w-4" />
             Ver Cotações
           </Button>
         </Link>
       </div>
 
-      <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-4">
+      {/* KPIs - 2x2 no mobile, 4 colunas no desktop */}
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:gap-6 lg:grid-cols-4">
         <KPICard 
           title="RFQs Abertas" 
           value={openRfqs.length} 
@@ -93,16 +95,16 @@ export default function SupplierDashboard() {
           data-testid="kpi-active-orders"
         />
         <KPICard 
-          title="Compradores Indicados" 
+          title="Indicados" 
           value={referralRegistrations.length} 
           icon={Users}
-          description="Total de indicações"
+          description="Compradores"
           iconClassName="bg-violet-500/10 text-violet-500"
           data-testid="kpi-referrals"
         />
         <KPICard 
-          title="Créditos Ganhos" 
-          value={`R$ ${referralCredits?.totalCredits || '0,00'}`}
+          title="Créditos" 
+          value={`R$ ${referralCredits?.totalCredits || '0'}`}
           icon={Gift}
           description="Por indicações"
           className="border-success/30 bg-success/5"
@@ -111,39 +113,41 @@ export default function SupplierDashboard() {
         />
       </div>
 
-      <Card className="overflow-hidden premium-shadow-lg">
+      {/* Card de Indicação - Mobile optimizado */}
+      <Card className="overflow-hidden premium-shadow-lg relative">
         <div className="absolute inset-0 bg-gradient-to-br from-primary/5 via-transparent to-primary/5 pointer-events-none" />
-        <CardHeader className="relative pb-4">
-          <div className="flex items-center justify-between">
+        <CardHeader className="relative pb-4 px-4 sm:px-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-3">
-              <div className="h-12 w-12 rounded-2xl bg-gradient-to-br from-primary to-primary/80 flex items-center justify-center text-primary-foreground shadow-lg shadow-primary/25">
-                <Gift className="h-6 w-6" />
+              <div className="h-10 w-10 sm:h-12 sm:w-12 rounded-xl sm:rounded-2xl bg-gradient-to-br from-primary to-primary/80 flex items-center justify-center text-primary-foreground shadow-lg shadow-primary/25 shrink-0">
+                <Gift className="h-5 w-5 sm:h-6 sm:w-6" />
               </div>
               <div>
-                <CardTitle className="text-xl font-bold">Programa de Indicações</CardTitle>
-                <CardDescription className="mt-0.5">
-                  Ganhe R$ 199,90 por cada comprador que usar seu código
+                <CardTitle className="text-lg sm:text-xl font-bold">Programa de Indicações</CardTitle>
+                <CardDescription className="mt-0.5 text-xs sm:text-sm">
+                  Ganhe R$ 199,90 por cada comprador
                 </CardDescription>
               </div>
             </div>
-            <Badge variant="secondary" className="text-xs font-semibold">
+            <Badge variant="secondary" className="text-xs font-semibold w-fit">
               Bônus Ativo
             </Badge>
           </div>
         </CardHeader>
-        <CardContent className="relative">
-          <div className="flex flex-col lg:flex-row gap-6 items-start lg:items-center justify-between p-6 rounded-2xl bg-muted/50 border">
-            <div className="space-y-3">
-              <p className="text-sm font-medium text-muted-foreground">Seu código de indicação:</p>
-              <div className="flex items-center gap-3">
-                <code className="text-3xl font-mono font-bold bg-background px-6 py-3 rounded-xl border-2 border-dashed border-primary/30" data-testid="text-referral-code">
+        <CardContent className="relative px-4 sm:px-6">
+          <div className="flex flex-col gap-4 p-4 sm:p-6 rounded-xl sm:rounded-2xl bg-muted/50 border">
+            {/* Código de referência */}
+            <div className="space-y-2">
+              <p className="text-xs sm:text-sm font-medium text-muted-foreground">Seu código de indicação:</p>
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+                <code className="text-xl sm:text-3xl font-mono font-bold bg-background px-4 sm:px-6 py-3 rounded-xl border-2 border-dashed border-primary/30 text-center" data-testid="text-referral-code">
                   {referralProfile?.code || '...'}
                 </code>
                 <Button 
                   variant={copied ? "default" : "outline"}
                   size="lg"
                   onClick={copyReferralCode}
-                  className="gap-2 rounded-xl"
+                  className="gap-2 rounded-xl h-12 sm:h-auto"
                   data-testid="button-copy-code"
                 >
                   {copied ? (
@@ -154,56 +158,58 @@ export default function SupplierDashboard() {
                   ) : (
                     <>
                       <Copy className="h-4 w-4" />
-                      Copiar
+                      Copiar Código
                     </>
                   )}
                 </Button>
               </div>
             </div>
-            <div className="text-center lg:text-right p-4 rounded-xl bg-success/10 border border-success/20">
-              <p className="text-sm text-muted-foreground font-medium">Bônus por indicação</p>
-              <p className="text-4xl font-bold text-success font-display" data-testid="text-bonus-amount">
+            {/* Bônus */}
+            <div className="text-center p-4 rounded-xl bg-success/10 border border-success/20">
+              <p className="text-xs sm:text-sm text-muted-foreground font-medium">Bônus por indicação</p>
+              <p className="text-2xl sm:text-4xl font-bold text-success font-display" data-testid="text-bonus-amount">
                 R$ 199,90
               </p>
             </div>
           </div>
-          <div className="mt-4 flex items-center gap-2 text-sm text-muted-foreground">
-            <Gift className="h-4 w-4 text-primary" />
-            <span>O comprador também ganha <strong className="text-foreground">1 mês grátis</strong> de assinatura!</span>
+          <div className="mt-4 flex items-center gap-2 text-xs sm:text-sm text-muted-foreground">
+            <Gift className="h-4 w-4 text-primary shrink-0" />
+            <span>O comprador também ganha <strong className="text-foreground">1 mês grátis</strong>!</span>
           </div>
         </CardContent>
       </Card>
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      {/* Cards de oportunidades e indicados */}
+      <div className="grid gap-4 sm:gap-6 lg:grid-cols-2">
         {referralRegistrations.length > 0 && (
           <Card className="premium-shadow-md">
-            <CardHeader className="pb-4">
+            <CardHeader className="pb-4 px-4 sm:px-6">
               <div className="flex items-center justify-between">
                 <div>
-                  <CardTitle className="text-lg font-semibold">Compradores Indicados</CardTitle>
-                  <CardDescription>Empresas que usaram seu código</CardDescription>
+                  <CardTitle className="text-base sm:text-lg font-semibold">Compradores Indicados</CardTitle>
+                  <CardDescription className="text-xs sm:text-sm">Empresas que usaram seu código</CardDescription>
                 </div>
                 <Badge variant="outline" className="font-mono">
                   {referralRegistrations.length}
                 </Badge>
               </div>
             </CardHeader>
-            <CardContent className="space-y-3">
+            <CardContent className="space-y-3 px-4 sm:px-6">
               {referralRegistrations.slice(0, 5).map((reg: any, index: number) => (
                 <div 
                   key={reg.id || index}
-                  className="flex items-center gap-4 p-4 rounded-xl border transition-all hover:bg-muted/50"
+                  className="flex items-center gap-3 sm:gap-4 p-3 sm:p-4 rounded-xl border transition-all hover:bg-muted/50"
                 >
                   <div className="h-10 w-10 rounded-xl bg-primary/10 flex items-center justify-center text-primary font-semibold shrink-0">
                     {reg.buyerOrgName?.charAt(0) || 'E'}
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-semibold truncate">{reg.buyerOrgName}</p>
-                    <p className="text-xs text-muted-foreground">{reg.buyerOrgCnpj}</p>
+                    <p className="text-xs text-muted-foreground truncate">{reg.buyerOrgCnpj}</p>
                   </div>
-                  <div className="text-right">
+                  <div className="text-right shrink-0">
                     <p className="text-sm font-bold text-success">+R$ {reg.bonusAmount}</p>
-                    <p className="text-xs text-muted-foreground">
+                    <p className="text-[10px] sm:text-xs text-muted-foreground">
                       {new Date(reg.createdAt).toLocaleDateString('pt-BR')}
                     </p>
                   </div>
@@ -214,25 +220,25 @@ export default function SupplierDashboard() {
         )}
 
         <Card className="premium-shadow-md">
-          <CardHeader className="pb-4">
+          <CardHeader className="pb-4 px-4 sm:px-6">
             <div className="flex items-center justify-between">
               <div>
-                <CardTitle className="text-lg font-semibold">Oportunidades Recentes</CardTitle>
-                <CardDescription>RFQs abertas para você responder</CardDescription>
+                <CardTitle className="text-base sm:text-lg font-semibold">Oportunidades Recentes</CardTitle>
+                <CardDescription className="text-xs sm:text-sm">RFQs abertas para você responder</CardDescription>
               </div>
               <Link href="/app/supplier/rfqs">
-                <Button variant="ghost" size="sm" className="gap-1 text-muted-foreground">
+                <Button variant="ghost" size="sm" className="gap-1 text-muted-foreground h-8 px-2 sm:px-3">
                   Ver Todas
                   <ArrowRight className="h-3 w-3" />
                 </Button>
               </Link>
             </div>
           </CardHeader>
-          <CardContent className="space-y-3">
+          <CardContent className="space-y-3 px-4 sm:px-6">
             {openRfqs.length > 0 ? (
               openRfqs.slice(0, 5).map((rfq: any) => (
                 <Link key={rfq.id} href={`/app/supplier/rfqs/${rfq.id}`}>
-                  <div className="flex items-center gap-4 p-4 rounded-xl border transition-all hover:bg-muted/50 hover:border-primary/30 cursor-pointer group">
+                  <div className="flex items-center gap-3 sm:gap-4 p-3 sm:p-4 rounded-xl border transition-all hover:bg-muted/50 hover:border-primary/30 cursor-pointer group active:scale-[0.98]">
                     <div className="h-10 w-10 rounded-xl bg-blue-500/10 flex items-center justify-center text-blue-500 shrink-0">
                       <FileText className="h-5 w-5" />
                     </div>
@@ -241,19 +247,20 @@ export default function SupplierDashboard() {
                         {rfq.title}
                       </p>
                       <p className="text-xs text-muted-foreground">
-                        {rfq.items?.length || 0} itens • Vence em {new Date(rfq.dueDate).toLocaleDateString('pt-BR')}
+                        {rfq.items?.length || 0} itens • Vence {new Date(rfq.dueDate).toLocaleDateString('pt-BR')}
                       </p>
                     </div>
-                    <Button size="sm" variant="ghost" className="rounded-lg shrink-0 opacity-0 group-hover:opacity-100 transition-opacity" data-testid={`button-respond-rfq-${rfq.id}`}>
+                    <Button size="sm" variant="ghost" className="rounded-lg shrink-0 hidden sm:flex group-hover:bg-primary/10" data-testid={`button-respond-rfq-${rfq.id}`}>
                       Responder
                     </Button>
+                    <ArrowRight className="h-4 w-4 text-muted-foreground sm:hidden" />
                   </div>
                 </Link>
               ))
             ) : (
               <div className="text-center py-8">
-                <div className="h-16 w-16 rounded-2xl bg-muted/50 flex items-center justify-center mx-auto mb-4">
-                  <FileText className="h-8 w-8 text-muted-foreground/50" />
+                <div className="h-14 w-14 sm:h-16 sm:w-16 rounded-2xl bg-muted/50 flex items-center justify-center mx-auto mb-4">
+                  <FileText className="h-7 w-7 sm:h-8 sm:w-8 text-muted-foreground/50" />
                 </div>
                 <p className="text-sm font-medium text-muted-foreground">Nenhuma oportunidade disponível</p>
                 <p className="text-xs text-muted-foreground mt-1">Novas RFQs aparecerão aqui</p>
