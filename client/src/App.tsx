@@ -30,6 +30,10 @@ import NewRFQ from "@/pages/buyer/rfqs/new";
 import BuyerRFQDetail from "@/pages/buyer/rfqs/detail";
 import PurchaseOrderDetail from "@/pages/buyer/orders/detail";
 import BuyerOrdersList from "@/pages/buyer/orders/index";
+import MovementsList from "@/pages/buyer/movements/index";
+import AnalyticsPage from "@/pages/buyer/analytics/index";
+import SuppliersList from "@/pages/buyer/suppliers/index";
+import MessagesPage from "@/pages/buyer/messages/index";
 
 // Supplier
 import SupplierDashboard from "@/pages/supplier/dashboard";
@@ -72,11 +76,11 @@ function AppRoutes() {
              <Route path="/app/buyer/rfqs/new" component={NewRFQ} />
              <Route path="/app/buyer/rfqs/:id" component={BuyerRFQDetail} />
              <Route path="/app/buyer/orders/:id" component={PurchaseOrderDetail} /> {/* New Route */}
-             <Route path="/app/buyer/movements" component={() => <Placeholder title="Movimentações de Estoque" />} />
+             <Route path="/app/buyer/movements" component={MovementsList} />
              <Route path="/app/buyer/orders" component={BuyerOrdersList} />
-             <Route path="/app/buyer/suppliers" component={() => <Placeholder title="Diretório de Fornecedores" />} />
-             <Route path="/app/buyer/messages" component={() => <Placeholder title="Mensagens" />} />
-             <Route path="/app/buyer/analytics" component={() => <Placeholder title="Análises" />} />
+             <Route path="/app/buyer/suppliers" component={SuppliersList} />
+             <Route path="/app/buyer/messages" component={MessagesPage} />
+             <Route path="/app/buyer/analytics" component={AnalyticsPage} />
           </Switch>
         </DashboardLayout>
       </Route>

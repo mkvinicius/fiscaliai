@@ -169,6 +169,11 @@ class ApiService {
     });
   }
 
+  // Stock Movements
+  async getMovements(): Promise<any[]> {
+    return this.request<any[]>('/movements').catch(() => []);
+  }
+
   // Organizations
   async getSuppliers(): Promise<Org[]> {
     return this.request('/orgs/suppliers');
