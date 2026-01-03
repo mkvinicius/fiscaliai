@@ -38,25 +38,26 @@ export default function BuyerDashboard() {
   const pendingOrdersCount = orders.filter((o: any) => o.status === 'pending').length;
 
   return (
-    <div className="space-y-8">
-      <div className="flex items-center justify-between">
+    <div className="space-y-6 sm:space-y-8">
+      {/* Header - mobile optimizado */}
+      <div className="flex flex-col gap-4">
         <div>
-          <h1 className="text-3xl font-bold font-display tracking-tight" data-testid="title-buyer-dashboard">
+          <h1 className="text-2xl sm:text-3xl font-bold font-display tracking-tight" data-testid="title-buyer-dashboard">
             Painel de Controle
           </h1>
-          <p className="text-muted-foreground mt-1">
+          <p className="text-muted-foreground mt-1 text-sm sm:text-base">
             Acompanhe suas compras e gerencie seu estoque
           </p>
         </div>
-        <div className="flex gap-3">
-          <Link href="/app/buyer/rfqs/new">
-            <Button className="gap-2 shadow-lg shadow-primary/20" data-testid="button-new-rfq">
+        <div className="flex flex-col sm:flex-row gap-2 sm:gap-3">
+          <Link href="/app/buyer/rfqs/new" className="flex-1 sm:flex-initial">
+            <Button className="w-full sm:w-auto gap-2 shadow-lg shadow-primary/20 h-11 sm:h-10" data-testid="button-new-rfq">
               <Plus className="h-4 w-4" />
               Nova Cotação
             </Button>
           </Link>
-          <Link href="/app/buyer/products/new">
-            <Button variant="outline" className="gap-2" data-testid="button-new-product">
+          <Link href="/app/buyer/products/new" className="flex-1 sm:flex-initial">
+            <Button variant="outline" className="w-full sm:w-auto gap-2 h-11 sm:h-10" data-testid="button-new-product">
               <Package className="h-4 w-4" />
               Novo Produto
             </Button>
@@ -64,9 +65,10 @@ export default function BuyerDashboard() {
         </div>
       </div>
 
-      <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-4">
+      {/* KPIs - 2x2 no mobile, 4 colunas no desktop */}
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:gap-6 lg:grid-cols-4">
         <KPICard 
-          title="Gasto Total (Anual)" 
+          title="Gasto Anual" 
           value="R$ 12.345" 
           icon={DollarSign}
           trend={{ value: 12, isPositive: true }}
@@ -74,51 +76,52 @@ export default function BuyerDashboard() {
           data-testid="kpi-total-spend"
         />
         <KPICard 
-          title="Cotações Abertas" 
+          title="RFQs Abertas" 
           value={openRFQsCount} 
           icon={FileText}
-          description="Aguardando resposta"
+          description="Aguardando"
           iconClassName="bg-blue-500/10 text-blue-500"
           data-testid="kpi-open-rfqs"
         />
         <KPICard 
-          title="Pedidos Pendentes" 
+          title="Pedidos" 
           value={pendingOrdersCount} 
           icon={ShoppingCart}
-          description="Aguardando confirmação"
+          description="Pendentes"
           iconClassName="bg-amber-500/10 text-amber-500"
           data-testid="kpi-pending-orders"
         />
         <KPICard 
           title="Estoque Baixo" 
           value={lowStockCount} 
-          icon={Package}
           trend={lowStockCount > 0 ? { value: 5, isPositive: false } : undefined}
           className={lowStockCount > 0 ? "border-destructive/30 bg-destructive/5" : ""}
           iconClassName={lowStockCount > 0 ? "bg-destructive/10 text-destructive" : "bg-orange-500/10 text-orange-500"}
-          description="Requer reposição"
+          icon={Package}
+          description="Reposição"
           data-testid="kpi-low-stock"
         />
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-7">
+      {/* Cards - empilhados no mobile, lado a lado no desktop */}
+      <div className="grid gap-4 sm:gap-6 lg:grid-cols-7">
         <Card className="lg:col-span-4 premium-shadow-md">
-          <CardHeader className="pb-4">
-            <div className="flex items-center justify-between">
+          <CardHeader className="pb-4 px-4 sm:px-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
-                <CardTitle className="text-lg font-semibold">Visão Geral de Gastos</CardTitle>
-                <CardDescription className="mt-1">
-                  Gasto mensal de compras no ano fiscal atual
+                <CardTitle className="text-base sm:text-lg font-semibold">Visão Geral de Gastos</CardTitle>
+                <CardDescription className="mt-1 text-xs sm:text-sm">
+                  Gasto mensal no ano fiscal atual
                 </CardDescription>
               </div>
-              <Button variant="ghost" size="sm" className="text-muted-foreground gap-1">
+              <Button variant="ghost" size="sm" className="text-muted-foreground gap-1 self-start sm:self-center h-8">
                 Ver Relatório
                 <ArrowRight className="h-3 w-3" />
               </Button>
             </div>
           </CardHeader>
-          <CardContent>
-            <div className="h-[300px]">
+          <CardContent className="px-2 sm:px-6">
+            <div className="h-[200px] sm:h-[300px]">
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={CHART_DATA}>
                   <defs>
@@ -131,18 +134,19 @@ export default function BuyerDashboard() {
                   <XAxis 
                     dataKey="name" 
                     stroke="hsl(var(--muted-foreground))" 
-                    fontSize={12} 
+                    fontSize={11} 
                     tickLine={false} 
                     axisLine={false}
                     dy={10}
                   />
                   <YAxis 
                     stroke="hsl(var(--muted-foreground))" 
-                    fontSize={12} 
+                    fontSize={11} 
                     tickLine={false} 
                     axisLine={false} 
-                    tickFormatter={(value) => `R$${value}`}
-                    dx={-10}
+                    tickFormatter={(value) => `${value/1000}k`}
+                    dx={-5}
+                    width={35}
                   />
                   <Tooltip 
                     contentStyle={{ 
@@ -170,15 +174,15 @@ export default function BuyerDashboard() {
         </Card>
 
         <Card className="lg:col-span-3 premium-shadow-md">
-          <CardHeader className="pb-4">
-            <CardTitle className="text-lg font-semibold">Ações Necessárias</CardTitle>
-            <CardDescription>
+          <CardHeader className="pb-4 px-4 sm:px-6">
+            <CardTitle className="text-base sm:text-lg font-semibold">Ações Necessárias</CardTitle>
+            <CardDescription className="text-xs sm:text-sm">
               Tarefas que requerem sua atenção
             </CardDescription>
           </CardHeader>
-          <CardContent className="space-y-3">
+          <CardContent className="space-y-3 px-4 sm:px-6">
             {lowStockCount > 0 && (
-              <div className="flex items-center gap-4 p-4 rounded-xl border border-destructive/20 bg-destructive/5 transition-all hover:bg-destructive/10">
+              <div className="flex items-center gap-3 sm:gap-4 p-3 sm:p-4 rounded-xl border border-destructive/20 bg-destructive/5 transition-all hover:bg-destructive/10 active:scale-[0.98]">
                 <div className="h-10 w-10 rounded-xl bg-destructive/10 flex items-center justify-center text-destructive shrink-0">
                   <Package className="h-5 w-5" />
                 </div>
@@ -187,14 +191,14 @@ export default function BuyerDashboard() {
                   <p className="text-xs text-muted-foreground">{lowStockCount} itens abaixo do mínimo</p>
                 </div>
                 <Link href="/app/buyer/products">
-                  <Button size="sm" variant="secondary" className="rounded-lg shrink-0">
+                  <Button size="sm" variant="secondary" className="rounded-lg shrink-0 h-8 px-3">
                     Ver
                   </Button>
                 </Link>
               </div>
             )}
             
-            <div className="flex items-center gap-4 p-4 rounded-xl border transition-all hover:bg-muted/50">
+            <div className="flex items-center gap-3 sm:gap-4 p-3 sm:p-4 rounded-xl border transition-all hover:bg-muted/50 active:scale-[0.98]">
               <div className="h-10 w-10 rounded-xl bg-blue-500/10 flex items-center justify-center text-blue-500 shrink-0">
                 <TrendingUp className="h-5 w-5" />
               </div>
@@ -202,12 +206,12 @@ export default function BuyerDashboard() {
                 <p className="text-sm font-semibold">Revisar Previsão Q3</p>
                 <p className="text-xs text-muted-foreground">Gerado há 2 dias</p>
               </div>
-              <Button size="sm" variant="ghost" className="rounded-lg shrink-0">
+              <Button size="sm" variant="ghost" className="rounded-lg shrink-0 h-8 px-3">
                 Ver
               </Button>
             </div>
 
-            <div className="flex items-center gap-4 p-4 rounded-xl border transition-all hover:bg-muted/50">
+            <div className="flex items-center gap-3 sm:gap-4 p-3 sm:p-4 rounded-xl border transition-all hover:bg-muted/50 active:scale-[0.98]">
               <div className="h-10 w-10 rounded-xl bg-violet-500/10 flex items-center justify-center text-violet-500 shrink-0">
                 <FileText className="h-5 w-5" />
               </div>
@@ -215,13 +219,13 @@ export default function BuyerDashboard() {
                 <p className="text-sm font-semibold">Rascunho: Material de Escritório</p>
                 <p className="text-xs text-muted-foreground">Criado ontem por Você</p>
               </div>
-              <Button size="sm" variant="ghost" className="rounded-lg shrink-0">
+              <Button size="sm" variant="ghost" className="rounded-lg shrink-0 h-8 px-3">
                 Retomar
               </Button>
             </div>
 
             {lowStockCount === 0 && (
-              <div className="flex items-center gap-4 p-4 rounded-xl border border-success/20 bg-success/5">
+              <div className="flex items-center gap-3 sm:gap-4 p-3 sm:p-4 rounded-xl border border-success/20 bg-success/5">
                 <div className="h-10 w-10 rounded-xl bg-success/10 flex items-center justify-center text-success shrink-0">
                   <Package className="h-5 w-5" />
                 </div>

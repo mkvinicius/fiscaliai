@@ -2,11 +2,12 @@ import { useState } from "react";
 import { DataTable } from "@/components/ui/data-table";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Plus, Search, Filter, FileText, Eye, ArrowRight } from "lucide-react";
+import { Plus, Search, Filter, FileText, ArrowRight, Clock, Users } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { Badge } from "@/components/ui/badge";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
+import { Card, CardContent } from "@/components/ui/card";
 
 export default function RFQList() {
   const [search, setSearch] = useState("");
@@ -32,26 +33,82 @@ export default function RFQList() {
     awarded: { label: "Concluída", className: "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400" },
   };
 
+  const MobileRFQCard = (row: any, index: number) => {
+    const config = statusConfig[row.status] || statusConfig.draft;
+    const isOverdue = new Date(row.dueDate) < new Date();
+    const inviteCount = getInviteCount(row.id);
+
+    return (
+      <Card 
+        className="premium-shadow-sm active:scale-[0.98] transition-all"
+        data-testid={`card-rfq-${row.id}`}
+      >
+        <CardContent className="p-4">
+          <div className="flex items-start gap-3">
+            <div className="h-12 w-12 rounded-xl bg-blue-500/10 flex items-center justify-center text-blue-500 shrink-0">
+              <FileText className="h-6 w-6" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0 flex-1">
+                  <h3 className="font-semibold text-base truncate">{row.title}</h3>
+                  <p className="text-xs text-muted-foreground mt-0.5">{row.items?.length || 0} itens</p>
+                </div>
+                <Badge variant="secondary" className={`rounded-md font-medium text-[10px] shrink-0 ${config.className}`}>
+                  {config.label}
+                </Badge>
+              </div>
+              
+              <div className="flex items-center justify-between mt-3 pt-3 border-t">
+                <div className="flex items-center gap-3 text-xs">
+                  <div className="flex items-center gap-1 text-muted-foreground">
+                    <Clock className="h-3.5 w-3.5" />
+                    <span className={isOverdue ? "text-destructive font-medium" : ""}>
+                      {new Date(row.dueDate).toLocaleDateString('pt-BR')}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1 text-muted-foreground">
+                    <Users className="h-3.5 w-3.5" />
+                    <span>{inviteCount} fornecedores</span>
+                  </div>
+                </div>
+                <Button 
+                  size="sm" 
+                  variant="ghost"
+                  className="gap-1 rounded-lg h-8 px-2"
+                  onClick={(e) => { e.stopPropagation(); setLocation(`/app/buyer/rfqs/${row.id}`); }}
+                  data-testid={`button-view-rfq-${row.id}`}
+                >
+                  Ver <ArrowRight className="h-3 w-3" />
+                </Button>
+              </div>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+    );
+  };
+
   return (
-    <div className="space-y-8">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div className="space-y-6 sm:space-y-8">
+      <div className="flex flex-col gap-4">
         <div>
-          <h1 className="text-3xl font-bold font-display tracking-tight" data-testid="title-rfqs">
+          <h1 className="text-2xl sm:text-3xl font-bold font-display tracking-tight" data-testid="title-rfqs">
             Cotações (RFQs)
           </h1>
-          <p className="text-muted-foreground mt-1">
+          <p className="text-muted-foreground mt-1 text-sm sm:text-base">
             Gerencie seus eventos de compras
           </p>
         </div>
         <Link href="/app/buyer/rfqs/new">
-          <Button className="gap-2 shadow-lg shadow-primary/20" data-testid="button-new-rfq">
+          <Button className="w-full sm:w-auto gap-2 shadow-lg shadow-primary/20 h-11 sm:h-10" data-testid="button-new-rfq">
             <Plus className="h-4 w-4" /> Nova Cotação
           </Button>
         </Link>
       </div>
 
-      <div className="flex items-center gap-3">
-        <div className="relative flex-1 max-w-md">
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+        <div className="relative flex-1">
           <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input 
             placeholder="Buscar cotações..." 
@@ -138,6 +195,7 @@ export default function RFQList() {
         isLoading={isLoading}
         onRowClick={(row: any) => setLocation(`/app/buyer/rfqs/${row.id}`)}
         emptyMessage="Nenhuma cotação criada ainda."
+        mobileCard={MobileRFQCard}
       />
     </div>
   );
