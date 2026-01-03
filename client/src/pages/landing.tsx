@@ -62,7 +62,7 @@ export default function Landing() {
                 <ArrowRight className="h-5 w-5" />
               </Button>
             </Link>
-            <Link href="/auth/login">
+            <Link href="/auth/login?demo=true">
               <Button size="lg" variant="outline" className="h-14 px-8 text-base rounded-xl bg-background">
                 Ver Demonstração
               </Button>

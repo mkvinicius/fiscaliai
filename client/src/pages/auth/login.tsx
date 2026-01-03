@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { useLocation, Link } from "wouter";
+import { useState, useEffect } from "react";
+import { useLocation, Link, useSearch } from "wouter";
 import { useAppStore } from "@/lib/store";
 import { api } from "@/lib/api";
 import { useToast } from "@/hooks/use-toast";
@@ -7,15 +7,29 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import { Loader2, ArrowRight } from "lucide-react";
+import { Loader2, ArrowRight, Building2, Truck } from "lucide-react";
+
+const DEMO_ACCOUNTS = [
+  { type: 'buyer', label: 'Empresa Compradora', email: 'comprador@demo.com', password: 'demo123', icon: Building2 },
+  { type: 'supplier', label: 'Fornecedor', email: 'fornecedor@demo.com', password: 'demo123', icon: Truck },
+];
 
 export default function Login() {
   const [_, setLocation] = useLocation();
+  const search = useSearch();
   const { setCurrentUser } = useAppStore();
   const { toast } = useToast();
   const [isLoading, setIsLoading] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showDemo, setShowDemo] = useState(false);
+
+  useEffect(() => {
+    const params = new URLSearchParams(search);
+    if (params.get('demo') === 'true') {
+      setShowDemo(true);
+    }
+  }, [search]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -102,7 +116,52 @@ export default function Login() {
                 Digite suas credenciais para continuar
               </CardDescription>
             </CardHeader>
-            <CardContent>
+            <CardContent className="space-y-6">
+              {showDemo && (
+                <div className="space-y-3">
+                  <p className="text-sm font-medium text-center text-muted-foreground">
+                    Clique em uma conta para testar:
+                  </p>
+                  <div className="grid gap-3">
+                    {DEMO_ACCOUNTS.map((account) => (
+                      <button
+                        key={account.type}
+                        type="button"
+                        onClick={() => {
+                          setEmail(account.email);
+                          setPassword(account.password);
+                        }}
+                        className={`flex items-center gap-4 p-4 rounded-xl border-2 transition-all text-left hover:border-primary/50 hover:bg-primary/5 ${
+                          email === account.email ? 'border-primary bg-primary/5' : 'border-border'
+                        }`}
+                        data-testid={`demo-account-${account.type}`}
+                      >
+                        <div className={`h-10 w-10 rounded-xl flex items-center justify-center ${
+                          account.type === 'buyer' ? 'bg-blue-500/10 text-blue-500' : 'bg-amber-500/10 text-amber-500'
+                        }`}>
+                          <account.icon className="h-5 w-5" />
+                        </div>
+                        <div className="flex-1">
+                          <p className="font-semibold text-sm">{account.label}</p>
+                          <p className="text-xs text-muted-foreground">{account.email}</p>
+                        </div>
+                        {email === account.email && (
+                          <div className="h-2 w-2 rounded-full bg-primary" />
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="relative py-2">
+                    <div className="absolute inset-0 flex items-center">
+                      <div className="w-full border-t" />
+                    </div>
+                    <div className="relative flex justify-center text-xs uppercase">
+                      <span className="bg-card px-2 text-muted-foreground">ou entre manualmente</span>
+                    </div>
+                  </div>
+                </div>
+              )}
+
               <form onSubmit={handleLogin} className="space-y-5">
                 <div className="space-y-2">
                   <Label htmlFor="email" className="text-sm font-medium">Email</Label>
