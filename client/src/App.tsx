@@ -47,6 +47,7 @@ import SupplierCustomerDetail from "@/pages/supplier/customers/detail";
 import SupplierMessagesPage from "@/pages/supplier/messages/index";
 import SupplierReferralsPage from "@/pages/supplier/referrals/index";
 import SupplierCreditsPage from "@/pages/supplier/credits/index";
+import SupplierCreditDetail from "@/pages/supplier/credits/detail";
 
 // Placeholder for missing pages
 function Placeholder({ title }: { title: string }) {
@@ -106,6 +107,7 @@ function AppRoutes() {
              <Route path="/app/supplier/messages" component={SupplierMessagesPage} />
              <Route path="/app/supplier/referrals" component={SupplierReferralsPage} />
              <Route path="/app/supplier/credits" component={SupplierCreditsPage} />
+             <Route path="/app/supplier/credits/:transactionId" component={SupplierCreditDetail} />
           </Switch>
         </DashboardLayout>
       </Route>

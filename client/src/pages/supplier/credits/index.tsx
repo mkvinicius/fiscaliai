@@ -1,6 +1,7 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Gift, DollarSign, TrendingUp, Clock, ArrowUpRight, ArrowDownRight, Wallet } from "lucide-react";
+import { Gift, DollarSign, TrendingUp, Clock, ArrowUpRight, ArrowDownRight, Wallet, ChevronRight } from "lucide-react";
+import { Link } from "wouter";
 
 const MOCK_TRANSACTIONS = [
   { id: "1", type: "credit", description: "Bônus de indicação - Empresa Alpha", amount: 199.90, date: "2024-01-10" },
@@ -97,36 +98,39 @@ export default function SupplierCreditsPage() {
           ) : (
             <div className="space-y-3">
               {MOCK_TRANSACTIONS.map((transaction) => (
-                <div 
-                  key={transaction.id}
-                  className="flex items-center gap-3 p-3 rounded-xl bg-muted/30 border"
-                >
-                  <div className={`h-10 w-10 rounded-xl flex items-center justify-center shrink-0 ${
-                    transaction.type === 'credit' 
-                      ? 'bg-emerald-500/10 text-emerald-500' 
-                      : 'bg-amber-500/10 text-amber-500'
-                  }`}>
-                    {transaction.type === 'credit' ? (
-                      <ArrowUpRight className="h-5 w-5" />
-                    ) : (
-                      <ArrowDownRight className="h-5 w-5" />
-                    )}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="font-semibold text-sm truncate">{transaction.description}</p>
-                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                      <Clock className="h-3 w-3" />
-                      {new Date(transaction.date).toLocaleDateString('pt-BR')}
+                <Link key={transaction.id} href={`/app/supplier/credits/${transaction.id}`} className="block">
+                  <div 
+                    className="flex items-center gap-3 p-3 rounded-xl bg-muted/30 border cursor-pointer hover:border-primary/30 transition-all active:scale-[0.98]"
+                    data-testid={`card-transaction-${transaction.id}`}
+                  >
+                    <div className={`h-10 w-10 rounded-xl flex items-center justify-center shrink-0 ${
+                      transaction.type === 'credit' 
+                        ? 'bg-emerald-500/10 text-emerald-500' 
+                        : 'bg-amber-500/10 text-amber-500'
+                    }`}>
+                      {transaction.type === 'credit' ? (
+                        <ArrowUpRight className="h-5 w-5" />
+                      ) : (
+                        <ArrowDownRight className="h-5 w-5" />
+                      )}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="font-semibold text-sm truncate">{transaction.description}</p>
+                      <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                        <Clock className="h-3 w-3" />
+                        {new Date(transaction.date).toLocaleDateString('pt-BR')}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className={`text-sm font-bold ${
+                        transaction.type === 'credit' ? 'text-emerald-600' : 'text-amber-600'
+                      }`}>
+                        {transaction.amount > 0 ? '+' : ''}R$ {Math.abs(transaction.amount).toFixed(2).replace('.', ',')}
+                      </span>
+                      <ChevronRight className="h-4 w-4 text-muted-foreground" />
                     </div>
                   </div>
-                  <div className="shrink-0">
-                    <span className={`text-sm font-bold ${
-                      transaction.type === 'credit' ? 'text-emerald-600' : 'text-amber-600'
-                    }`}>
-                      {transaction.amount > 0 ? '+' : ''}R$ {Math.abs(transaction.amount).toFixed(2).replace('.', ',')}
-                    </span>
-                  </div>
-                </div>
+                </Link>
               ))}
             </div>
           )}
