@@ -1,15 +1,24 @@
 import { useState } from "react";
 import { DataTable } from "@/components/ui/data-table";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Search, Filter, FileCheck, ArrowRight, DollarSign, Clock } from "lucide-react";
+import { Search, FileCheck, ArrowRight, DollarSign, Clock } from "lucide-react";
 import { useLocation } from "wouter";
 import { Badge } from "@/components/ui/badge";
 import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { FilterSheet } from "@/components/ui/filter-sheet";
+
+const STATUS_OPTIONS = [
+  { id: 'draft', label: 'Rascunho' },
+  { id: 'submitted', label: 'Enviada' },
+  { id: 'accepted', label: 'Aceita' },
+  { id: 'rejected', label: 'Recusada' },
+];
 
 export default function SupplierQuotesList() {
   const [search, setSearch] = useState("");
+  const [selectedStatuses, setSelectedStatuses] = useState<string[]>([]);
   const [_, setLocation] = useLocation();
 
   const { data: quotes = [], isLoading } = useQuery({
@@ -17,10 +26,12 @@ export default function SupplierQuotesList() {
     queryFn: async () => [],
   });
 
-  const filteredQuotes = (quotes as any[]).filter((q: any) => 
-    q.rfqTitle?.toLowerCase().includes(search.toLowerCase()) ||
-    q.buyerName?.toLowerCase().includes(search.toLowerCase())
-  );
+  const filteredQuotes = (quotes as any[]).filter((q: any) => {
+    const matchesSearch = q.rfqTitle?.toLowerCase().includes(search.toLowerCase()) ||
+      q.buyerName?.toLowerCase().includes(search.toLowerCase());
+    const matchesStatus = selectedStatuses.length === 0 || selectedStatuses.includes(q.status);
+    return matchesSearch && matchesStatus;
+  });
 
   const statusConfig: Record<string, { label: string; className: string }> = {
     draft: { label: "Rascunho", className: "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300" },
@@ -142,9 +153,12 @@ export default function SupplierQuotesList() {
             data-testid="input-search-quotes"
           />
         </div>
-        <Button variant="outline" className="gap-2 h-11 rounded-xl">
-          <Filter className="h-4 w-4" /> Filtrar
-        </Button>
+        <FilterSheet 
+          statusOptions={STATUS_OPTIONS}
+          selectedStatuses={selectedStatuses}
+          onStatusChange={setSelectedStatuses}
+          onClear={() => setSelectedStatuses([])}
+        />
       </div>
 
       {filteredQuotes.length === 0 && !isLoading ? (

@@ -2,15 +2,23 @@ import { useState } from "react";
 import { DataTable } from "@/components/ui/data-table";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Search, Filter, FileText, ArrowRight, Sparkles, Clock } from "lucide-react";
+import { Search, FileText, ArrowRight, Sparkles, Clock } from "lucide-react";
 import { useLocation } from "wouter";
 import { Badge } from "@/components/ui/badge";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { Card, CardContent } from "@/components/ui/card";
+import { FilterSheet } from "@/components/ui/filter-sheet";
+
+const STATUS_OPTIONS = [
+  { id: 'open', label: 'Aberta' },
+  { id: 'closed', label: 'Fechada' },
+  { id: 'awarded', label: 'Concluída' },
+];
 
 export default function SupplierRFQList() {
   const [search, setSearch] = useState("");
+  const [selectedStatuses, setSelectedStatuses] = useState<string[]>([]);
   const [_, setLocation] = useLocation();
 
   const { data: rfqs = [], isLoading } = useQuery({
@@ -20,9 +28,11 @@ export default function SupplierRFQList() {
 
   const rfqInvites: any[] = [];
 
-  const myRfqs = rfqs.filter((r: any) => 
-    r.title.toLowerCase().includes(search.toLowerCase())
-  );
+  const myRfqs = rfqs.filter((r: any) => {
+    const matchesSearch = r.title.toLowerCase().includes(search.toLowerCase());
+    const matchesStatus = selectedStatuses.length === 0 || selectedStatuses.includes(r.status);
+    return matchesSearch && matchesStatus;
+  });
 
   const handleView = (row: any) => {
     setLocation(`/app/supplier/rfqs/${row.id}`);
@@ -118,9 +128,12 @@ export default function SupplierRFQList() {
             data-testid="input-search-rfqs"
           />
         </div>
-        <Button variant="outline" className="gap-2 h-11 rounded-xl">
-          <Filter className="h-4 w-4" /> Filtrar
-        </Button>
+        <FilterSheet 
+          statusOptions={STATUS_OPTIONS}
+          selectedStatuses={selectedStatuses}
+          onStatusChange={setSelectedStatuses}
+          onClear={() => setSelectedStatuses([])}
+        />
       </div>
 
       <DataTable 

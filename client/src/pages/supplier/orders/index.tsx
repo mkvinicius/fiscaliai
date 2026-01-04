@@ -1,16 +1,26 @@
 import { useState } from "react";
 import { DataTable } from "@/components/ui/data-table";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Search, Filter, ShoppingCart, ArrowRight, Package, TrendingUp, Clock } from "lucide-react";
+import { Search, ShoppingCart, ArrowRight, Package, TrendingUp, Clock } from "lucide-react";
 import { useLocation } from "wouter";
 import { Badge } from "@/components/ui/badge";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { FilterSheet } from "@/components/ui/filter-sheet";
+
+const STATUS_OPTIONS = [
+  { id: 'pending', label: 'Pendente' },
+  { id: 'confirmed', label: 'Confirmado' },
+  { id: 'shipped', label: 'Enviado' },
+  { id: 'delivered', label: 'Entregue' },
+  { id: 'cancelled', label: 'Cancelado' },
+];
 
 export default function SupplierOrdersList() {
   const [search, setSearch] = useState("");
+  const [selectedStatuses, setSelectedStatuses] = useState<string[]>([]);
   const [_, setLocation] = useLocation();
 
   const { data: orders = [], isLoading } = useQuery({
@@ -18,10 +28,12 @@ export default function SupplierOrdersList() {
     queryFn: () => api.getOrders(),
   });
 
-  const filteredOrders = (orders as any[]).filter((o: any) => 
-    o.buyerName?.toLowerCase().includes(search.toLowerCase()) ||
-    o.id?.toLowerCase().includes(search.toLowerCase())
-  );
+  const filteredOrders = (orders as any[]).filter((o: any) => {
+    const matchesSearch = o.buyerName?.toLowerCase().includes(search.toLowerCase()) ||
+      o.id?.toLowerCase().includes(search.toLowerCase());
+    const matchesStatus = selectedStatuses.length === 0 || selectedStatuses.includes(o.status);
+    return matchesSearch && matchesStatus;
+  });
 
   const statusConfig: Record<string, { label: string; className: string }> = {
     pending: { label: "Pendente", className: "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400" },
@@ -144,9 +156,12 @@ export default function SupplierOrdersList() {
             data-testid="input-search-orders"
           />
         </div>
-        <Button variant="outline" className="gap-2 h-11 rounded-xl">
-          <Filter className="h-4 w-4" /> Filtrar
-        </Button>
+        <FilterSheet 
+          statusOptions={STATUS_OPTIONS}
+          selectedStatuses={selectedStatuses}
+          onStatusChange={setSelectedStatuses}
+          onClear={() => setSelectedStatuses([])}
+        />
       </div>
 
       {filteredOrders.length === 0 && !isLoading ? (

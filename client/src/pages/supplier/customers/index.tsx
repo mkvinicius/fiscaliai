@@ -1,10 +1,15 @@
 import { useState } from "react";
 import { DataTable } from "@/components/ui/data-table";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Search, Filter, Building2, Users, TrendingUp, DollarSign } from "lucide-react";
+import { Search, Building2, Users, TrendingUp, DollarSign } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
+import { FilterSheet } from "@/components/ui/filter-sheet";
+
+const STATUS_OPTIONS = [
+  { id: 'active', label: 'Ativo' },
+  { id: 'inactive', label: 'Inativo' },
+];
 
 const MOCK_CUSTOMERS = [
   { id: "1", name: "Empresa Alpha Ltda", cnpj: "12.345.678/0001-99", totalOrders: 15, totalSpent: 45000, lastOrder: "2024-01-10", status: "active" },
@@ -14,11 +19,14 @@ const MOCK_CUSTOMERS = [
 
 export default function SupplierCustomersList() {
   const [search, setSearch] = useState("");
+  const [selectedStatuses, setSelectedStatuses] = useState<string[]>([]);
 
-  const filteredCustomers = MOCK_CUSTOMERS.filter((c) => 
-    c.name.toLowerCase().includes(search.toLowerCase()) ||
-    c.cnpj.includes(search)
-  );
+  const filteredCustomers = MOCK_CUSTOMERS.filter((c) => {
+    const matchesSearch = c.name.toLowerCase().includes(search.toLowerCase()) ||
+      c.cnpj.includes(search);
+    const matchesStatus = selectedStatuses.length === 0 || selectedStatuses.includes(c.status);
+    return matchesSearch && matchesStatus;
+  });
 
   const totalRevenue = MOCK_CUSTOMERS.reduce((acc, c) => acc + c.totalSpent, 0);
   const activeCustomers = MOCK_CUSTOMERS.filter(c => c.status === 'active').length;
@@ -130,9 +138,12 @@ export default function SupplierCustomersList() {
             data-testid="input-search-customers"
           />
         </div>
-        <Button variant="outline" className="gap-2 h-11 rounded-xl">
-          <Filter className="h-4 w-4" /> Filtrar
-        </Button>
+        <FilterSheet 
+          statusOptions={STATUS_OPTIONS}
+          selectedStatuses={selectedStatuses}
+          onStatusChange={setSelectedStatuses}
+          onClear={() => setSelectedStatuses([])}
+        />
       </div>
 
       {filteredCustomers.length === 0 ? (
