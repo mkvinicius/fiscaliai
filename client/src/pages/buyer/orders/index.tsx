@@ -6,7 +6,6 @@ import { Search, Filter, ShoppingCart, ArrowRight, Clock, Building2 } from "luci
 import { useLocation } from "wouter";
 import { Badge } from "@/components/ui/badge";
 import { useQuery } from "@tanstack/react-query";
-import { api } from "@/lib/api";
 import { Card, CardContent } from "@/components/ui/card";
 
 export default function BuyerOrdersList() {
@@ -14,8 +13,7 @@ export default function BuyerOrdersList() {
   const [_, setLocation] = useLocation();
 
   const { data: orders = [], isLoading } = useQuery({
-    queryKey: ['orders'],
-    queryFn: () => api.getOrders(),
+    queryKey: ['/api/buyer/orders'],
   });
 
   const filteredOrders = (orders as any[]).filter((o: any) => 
@@ -58,7 +56,7 @@ export default function BuyerOrdersList() {
               <div className="flex items-center justify-between mt-3 pt-3 border-t">
                 <div className="flex items-center gap-3">
                   <span className="font-semibold text-sm">
-                    R$ {(row.totalValue || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                    R$ {(parseFloat(row.totalAmount) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                   </span>
                   <div className="flex items-center gap-1 text-xs text-muted-foreground">
                     <Clock className="h-3 w-3" />
@@ -144,7 +142,7 @@ export default function BuyerOrdersList() {
               header: "Valor", 
               cell: (row: any) => (
                 <span className="font-semibold">
-                  R$ {(row.totalValue || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                  R$ {(parseFloat(row.totalAmount) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                 </span>
               )
             },
