@@ -869,5 +869,118 @@ export async function registerRoutes(
     }
   });
 
+  // ===== SUPPLIER CUSTOMERS =====
+  
+  // Get supplier's customers (aggregated from purchase orders)
+  app.get("/api/supplier/customers", requireAuth, async (req, res) => {
+    try {
+      const user = req.user!;
+      if (!user.currentOrgId) {
+        return res.status(400).json({ message: "Nenhuma organização selecionada" });
+      }
+
+      const org = await storage.getOrg(user.currentOrgId);
+      if (org?.type !== 'supplier') {
+        return res.status(403).json({ message: "Apenas fornecedores têm acesso" });
+      }
+
+      const customers = await storage.getSupplierCustomers(user.currentOrgId);
+      res.json(customers);
+    } catch (error) {
+      console.error("Get supplier customers error:", error);
+      res.status(500).json({ message: "Erro ao buscar clientes" });
+    }
+  });
+
+  // Get customer details and orders
+  app.get("/api/supplier/customers/:customerId", requireAuth, async (req, res) => {
+    try {
+      const user = req.user!;
+      const { customerId } = req.params;
+      
+      if (!user.currentOrgId) {
+        return res.status(400).json({ message: "Nenhuma organização selecionada" });
+      }
+
+      const org = await storage.getOrg(user.currentOrgId);
+      if (org?.type !== 'supplier') {
+        return res.status(403).json({ message: "Apenas fornecedores têm acesso" });
+      }
+
+      const customerOrg = await storage.getOrg(customerId);
+      if (!customerOrg) {
+        return res.status(404).json({ message: "Cliente não encontrado" });
+      }
+
+      const orders = await storage.getSupplierCustomerOrders(user.currentOrgId, customerId);
+      const totalValue = orders.reduce((sum, o) => sum + parseFloat(o.total), 0);
+
+      res.json({
+        customer: customerOrg,
+        orders,
+        totalOrders: orders.length,
+        totalValue,
+      });
+    } catch (error) {
+      console.error("Get customer detail error:", error);
+      res.status(500).json({ message: "Erro ao buscar detalhes do cliente" });
+    }
+  });
+
+  // ===== SUPPLIER CREDIT TRANSACTIONS =====
+  
+  // Get credit balance and transactions
+  app.get("/api/supplier/credits", requireAuth, async (req, res) => {
+    try {
+      const user = req.user!;
+      if (!user.currentOrgId) {
+        return res.status(400).json({ message: "Nenhuma organização selecionada" });
+      }
+
+      const org = await storage.getOrg(user.currentOrgId);
+      if (org?.type !== 'supplier') {
+        return res.status(403).json({ message: "Apenas fornecedores têm acesso" });
+      }
+
+      const balance = await storage.getSupplierCreditBalance(user.currentOrgId);
+      const transactions = await storage.getCreditTransactionsBySupplier(user.currentOrgId);
+
+      res.json({
+        ...balance,
+        transactions,
+      });
+    } catch (error) {
+      console.error("Get supplier credits error:", error);
+      res.status(500).json({ message: "Erro ao buscar créditos" });
+    }
+  });
+
+  // Get single credit transaction
+  app.get("/api/supplier/credits/:transactionId", requireAuth, async (req, res) => {
+    try {
+      const user = req.user!;
+      const { transactionId } = req.params;
+      
+      if (!user.currentOrgId) {
+        return res.status(400).json({ message: "Nenhuma organização selecionada" });
+      }
+
+      const org = await storage.getOrg(user.currentOrgId);
+      if (org?.type !== 'supplier') {
+        return res.status(403).json({ message: "Apenas fornecedores têm acesso" });
+      }
+
+      const transaction = await storage.getCreditTransaction(transactionId);
+      if (!transaction || transaction.supplierOrgId !== user.currentOrgId) {
+        return res.status(404).json({ message: "Transação não encontrada" });
+      }
+
+      res.json(transaction);
+    } catch (error) {
+      console.error("Get credit transaction error:", error);
+      res.status(500).json({ message: "Erro ao buscar transação" });
+    }
+  });
+
   return httpServer;
 }

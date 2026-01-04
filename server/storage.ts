@@ -3,7 +3,7 @@ import {
   users, orgs, userRoles, products, stockMovements, 
   rfqs, rfqItems, rfqInvites, quotes, quoteItems, 
   purchaseOrders, threads, messages,
-  supplierReferrals, referralRegistrations,
+  supplierReferrals, referralRegistrations, creditTransactions,
   type User, type InsertUser,
   type Org, type InsertOrg,
   type UserRole, type InsertUserRole,
@@ -18,7 +18,8 @@ import {
   type Thread, type InsertThread,
   type Message, type InsertMessage,
   type SupplierReferral, type InsertSupplierReferral,
-  type ReferralRegistration, type InsertReferralRegistration
+  type ReferralRegistration, type InsertReferralRegistration,
+  type CreditTransaction, type InsertCreditTransaction
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, and, desc, sql } from "drizzle-orm";
@@ -113,6 +114,16 @@ export interface IStorage {
   getReferralRegistrationByBuyer(buyerOrgId: string): Promise<ReferralRegistration | undefined>;
   createReferralRegistration(registration: InsertReferralRegistration): Promise<ReferralRegistration>;
   creditReferralBonus(referralId: string, registrationId: string, amount: number): Promise<void>;
+  
+  // Credit Transactions
+  getCreditTransactionsBySupplier(supplierOrgId: string): Promise<CreditTransaction[]>;
+  getCreditTransaction(id: string): Promise<CreditTransaction | undefined>;
+  createCreditTransaction(transaction: InsertCreditTransaction): Promise<CreditTransaction>;
+  getSupplierCreditBalance(supplierOrgId: string): Promise<{ balance: number; totalEarned: number; totalUsed: number }>;
+  
+  // Supplier Customers (aggregated from purchase orders)
+  getSupplierCustomers(supplierOrgId: string): Promise<{ org: Org; totalOrders: number; totalValue: number; lastOrderDate: Date | null }[]>;
+  getSupplierCustomerOrders(supplierOrgId: string, customerOrgId: string): Promise<PurchaseOrder[]>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -459,7 +470,7 @@ export class DatabaseStorage implements IStorage {
       .set({ bonusCredited: 'true' })
       .where(eq(referralRegistrations.id, registrationId));
     
-    // Add bonus to supplier's total credits
+    // Get referral to find supplier org
     const [referral] = await db.select().from(supplierReferrals).where(eq(supplierReferrals.id, referralId));
     if (referral) {
       const currentCredits = parseFloat(referral.totalCredits || '0');
@@ -467,7 +478,118 @@ export class DatabaseStorage implements IStorage {
       await db.update(supplierReferrals)
         .set({ totalCredits: newCredits })
         .where(eq(supplierReferrals.id, referralId));
+      
+      // Get registration details for transaction metadata
+      const [registration] = await db.select().from(referralRegistrations).where(eq(referralRegistrations.id, registrationId));
+      let buyerOrg = null;
+      if (registration) {
+        [buyerOrg] = await db.select().from(orgs).where(eq(orgs.id, registration.buyerOrgId));
+      }
+      
+      // Create credit transaction record
+      await db.insert(creditTransactions).values({
+        supplierOrgId: referral.supplierOrgId,
+        type: 'credit',
+        amount: amount.toFixed(2),
+        description: `Bônus de indicação - ${buyerOrg?.name || 'Empresa'}`,
+        referralRegistrationId: registrationId,
+        metadata: {
+          referredCompany: buyerOrg?.name,
+          referredCnpj: buyerOrg?.cnpj,
+          referralCode: referral.code,
+          subscriptionPlan: 'Plano Mensal - R$ 199,90/mês',
+          bonusType: 'Indicação de Comprador'
+        }
+      });
     }
+  }
+  
+  // ===== CREDIT TRANSACTIONS =====
+  async getCreditTransactionsBySupplier(supplierOrgId: string): Promise<CreditTransaction[]> {
+    return await db.select().from(creditTransactions)
+      .where(eq(creditTransactions.supplierOrgId, supplierOrgId))
+      .orderBy(desc(creditTransactions.createdAt));
+  }
+  
+  async getCreditTransaction(id: string): Promise<CreditTransaction | undefined> {
+    const [transaction] = await db.select().from(creditTransactions).where(eq(creditTransactions.id, id));
+    return transaction || undefined;
+  }
+  
+  async createCreditTransaction(transaction: InsertCreditTransaction): Promise<CreditTransaction> {
+    const [newTransaction] = await db.insert(creditTransactions).values(transaction).returning();
+    return newTransaction;
+  }
+  
+  async getSupplierCreditBalance(supplierOrgId: string): Promise<{ balance: number; totalEarned: number; totalUsed: number }> {
+    const transactions = await this.getCreditTransactionsBySupplier(supplierOrgId);
+    
+    let totalEarned = 0;
+    let totalUsed = 0;
+    
+    for (const t of transactions) {
+      const amount = parseFloat(t.amount);
+      if (t.type === 'credit') {
+        totalEarned += amount;
+      } else {
+        totalUsed += Math.abs(amount);
+      }
+    }
+    
+    return {
+      balance: totalEarned - totalUsed,
+      totalEarned,
+      totalUsed
+    };
+  }
+  
+  // ===== SUPPLIER CUSTOMERS =====
+  async getSupplierCustomers(supplierOrgId: string): Promise<{ org: Org; totalOrders: number; totalValue: number; lastOrderDate: Date | null }[]> {
+    // Get all purchase orders for this supplier
+    const orders = await db.select().from(purchaseOrders)
+      .where(eq(purchaseOrders.supplierOrgId, supplierOrgId));
+    
+    // Group by buyer org
+    const customerMap = new Map<string, { orgId: string; orders: typeof orders }>();
+    
+    for (const order of orders) {
+      if (!customerMap.has(order.buyerOrgId)) {
+        customerMap.set(order.buyerOrgId, { orgId: order.buyerOrgId, orders: [] });
+      }
+      customerMap.get(order.buyerOrgId)!.orders.push(order);
+    }
+    
+    // Build result with org details
+    const result = [];
+    for (const [buyerOrgId, data] of customerMap) {
+      const org = await this.getOrg(buyerOrgId);
+      if (org) {
+        const totalValue = data.orders.reduce((sum, o) => sum + parseFloat(o.total), 0);
+        const lastOrderDate = data.orders.length > 0 
+          ? new Date(Math.max(...data.orders.map(o => o.createdAt.getTime())))
+          : null;
+        
+        result.push({
+          org,
+          totalOrders: data.orders.length,
+          totalValue,
+          lastOrderDate
+        });
+      }
+    }
+    
+    // Sort by total value descending
+    result.sort((a, b) => b.totalValue - a.totalValue);
+    return result;
+  }
+  
+  async getSupplierCustomerOrders(supplierOrgId: string, customerOrgId: string): Promise<PurchaseOrder[]> {
+    return await db.select().from(purchaseOrders)
+      .where(and(
+        eq(purchaseOrders.supplierOrgId, supplierOrgId),
+        eq(purchaseOrders.buyerOrgId, customerOrgId)
+      ))
+      .orderBy(desc(purchaseOrders.createdAt));
   }
 }
 

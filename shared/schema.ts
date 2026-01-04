@@ -320,6 +320,29 @@ export const insertReferralRegistrationSchema = createInsertSchema(referralRegis
 export type InsertReferralRegistration = z.infer<typeof insertReferralRegistrationSchema>;
 export type ReferralRegistration = typeof referralRegistrations.$inferSelect;
 
+// ===== CREDIT TRANSACTIONS (ledger for supplier credits) =====
+export const creditTransactions = pgTable("credit_transactions", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  supplierOrgId: varchar("supplier_org_id").notNull().references(() => orgs.id, { onDelete: "cascade" }),
+  type: text("type").notNull(), // 'credit' | 'debit'
+  amount: decimal("amount", { precision: 10, scale: 2 }).notNull(),
+  description: text("description").notNull(),
+  referralRegistrationId: varchar("referral_registration_id").references(() => referralRegistrations.id), // For referral credits
+  invoiceId: text("invoice_id"), // For credits used on invoices
+  metadata: jsonb("metadata"), // Extra data like company name, invoice number, etc.
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, (table) => ({
+  supplierIdx: index("credit_transactions_supplier_idx").on(table.supplierOrgId),
+}));
+
+export const insertCreditTransactionSchema = createInsertSchema(creditTransactions).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type InsertCreditTransaction = z.infer<typeof insertCreditTransactionSchema>;
+export type CreditTransaction = typeof creditTransactions.$inferSelect;
+
 // ===== RELATIONS =====
 export const usersRelations = relations(users, ({ many }) => ({
   roles: many(userRoles),
