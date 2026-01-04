@@ -982,5 +982,62 @@ export async function registerRoutes(
     }
   });
 
+  // ===== BUYER ORDERS =====
+  
+  // Get buyer's orders
+  app.get("/api/buyer/orders", requireAuth, async (req, res) => {
+    try {
+      const user = req.user!;
+      if (!user.currentOrgId) {
+        return res.status(400).json({ message: "Nenhuma organização selecionada" });
+      }
+
+      const org = await storage.getOrg(user.currentOrgId);
+      if (org?.type !== 'buyer') {
+        return res.status(403).json({ message: "Apenas compradores têm acesso" });
+      }
+
+      const orders = await storage.getPurchaseOrdersByBuyer(user.currentOrgId);
+      res.json(orders);
+    } catch (error) {
+      console.error("Get buyer orders error:", error);
+      res.status(500).json({ message: "Erro ao buscar pedidos" });
+    }
+  });
+
+  // Get single order detail
+  app.get("/api/buyer/orders/:orderId", requireAuth, async (req, res) => {
+    try {
+      const user = req.user!;
+      const { orderId } = req.params;
+      
+      if (!user.currentOrgId) {
+        return res.status(400).json({ message: "Nenhuma organização selecionada" });
+      }
+
+      const org = await storage.getOrg(user.currentOrgId);
+      if (org?.type !== 'buyer') {
+        return res.status(403).json({ message: "Apenas compradores têm acesso" });
+      }
+
+      const order = await storage.getPurchaseOrder(orderId);
+      if (!order || order.buyerOrgId !== user.currentOrgId) {
+        return res.status(404).json({ message: "Pedido não encontrado" });
+      }
+
+      const buyerOrg = await storage.getOrg(order.buyerOrgId);
+      const supplierOrg = await storage.getOrg(order.supplierOrgId);
+
+      res.json({
+        order,
+        buyerOrg,
+        supplierOrg,
+      });
+    } catch (error) {
+      console.error("Get order detail error:", error);
+      res.status(500).json({ message: "Erro ao buscar pedido" });
+    }
+  });
+
   return httpServer;
 }
