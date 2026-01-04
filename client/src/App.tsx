@@ -41,6 +41,7 @@ import SupplierRFQList from "@/pages/supplier/rfqs/index";
 import SupplierRFQDetail from "@/pages/supplier/rfqs/detail";
 import SupplierQuotesList from "@/pages/supplier/quotes/index";
 import SupplierOrdersList from "@/pages/supplier/orders/index";
+import SupplierOrderDetail from "@/pages/supplier/orders/detail";
 import SupplierCustomersList from "@/pages/supplier/customers/index";
 import SupplierCustomerDetail from "@/pages/supplier/customers/detail";
 import SupplierMessagesPage from "@/pages/supplier/messages/index";
@@ -99,6 +100,7 @@ function AppRoutes() {
              <Route path="/app/supplier/rfqs/:id" component={SupplierRFQDetail} />
              <Route path="/app/supplier/quotes" component={SupplierQuotesList} />
              <Route path="/app/supplier/orders" component={SupplierOrdersList} />
+             <Route path="/app/supplier/orders/:orderId" component={SupplierOrderDetail} />
              <Route path="/app/supplier/customers" component={SupplierCustomersList} />
              <Route path="/app/supplier/customers/:id" component={SupplierCustomerDetail} />
              <Route path="/app/supplier/messages" component={SupplierMessagesPage} />

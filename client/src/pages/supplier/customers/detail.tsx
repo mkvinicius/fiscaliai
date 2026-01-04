@@ -2,7 +2,7 @@ import { useParams, Link } from "wouter";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { ArrowLeft, Building2, ShoppingCart, DollarSign, Clock, TrendingUp, ArrowRight } from "lucide-react";
+import { ArrowLeft, Building2, ShoppingCart, DollarSign, Clock, TrendingUp, ArrowRight, ChevronRight } from "lucide-react";
 import { DataTable } from "@/components/ui/data-table";
 
 const MOCK_CUSTOMERS: Record<string, any> = {
@@ -81,31 +81,36 @@ export default function SupplierCustomerDetail() {
     const config = statusConfig[row.status] || statusConfig.pending;
     
     return (
-      <Card className="premium-shadow-sm">
-        <CardContent className="p-4">
-          <div className="flex items-start gap-3">
-            <div className="h-10 w-10 rounded-xl bg-primary/10 flex items-center justify-center text-primary shrink-0">
-              <ShoppingCart className="h-5 w-5" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center justify-between gap-2">
-                <p className="font-semibold text-sm">#{row.id}</p>
-                <Badge variant="secondary" className={`rounded-md font-medium text-[10px] ${config.className}`}>
-                  {config.label}
-                </Badge>
+      <Link href={`/app/supplier/orders/${row.id}`} className="block">
+        <Card className="premium-shadow-sm cursor-pointer hover:border-primary/30 transition-all active:scale-[0.98]" data-testid={`card-order-${row.id}`}>
+          <CardContent className="p-4">
+            <div className="flex items-start gap-3">
+              <div className="h-10 w-10 rounded-xl bg-primary/10 flex items-center justify-center text-primary shrink-0">
+                <ShoppingCart className="h-5 w-5" />
               </div>
-              <div className="flex items-center gap-3 mt-2 text-xs text-muted-foreground">
-                <span>{row.items} itens</span>
-                <span>•</span>
-                <span>{new Date(row.date).toLocaleDateString('pt-BR')}</span>
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="font-semibold text-sm">#{row.id}</p>
+                  <Badge variant="secondary" className={`rounded-md font-medium text-[10px] ${config.className}`}>
+                    {config.label}
+                  </Badge>
+                </div>
+                <div className="flex items-center gap-3 mt-2 text-xs text-muted-foreground">
+                  <span>{row.items} itens</span>
+                  <span>•</span>
+                  <span>{new Date(row.date).toLocaleDateString('pt-BR')}</span>
+                </div>
+                <div className="flex items-center justify-between mt-2">
+                  <p className="font-semibold text-emerald-600">
+                    R$ {row.total.toLocaleString('pt-BR')}
+                  </p>
+                  <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                </div>
               </div>
-              <p className="font-semibold text-emerald-600 mt-2">
-                R$ {row.total.toLocaleString('pt-BR')}
-              </p>
             </div>
-          </div>
-        </CardContent>
-      </Card>
+          </CardContent>
+        </Card>
+      </Link>
     );
   };
 
@@ -237,6 +242,16 @@ export default function SupplierCustomerDetail() {
                       </Badge>
                     )
                   }
+                },
+                { 
+                  header: "", 
+                  cell: (row: any) => (
+                    <Link href={`/app/supplier/orders/${row.id}`}>
+                      <Button variant="ghost" size="sm" className="gap-1" data-testid={`button-view-order-${row.id}`}>
+                        Ver <ArrowRight className="h-3 w-3" />
+                      </Button>
+                    </Link>
+                  )
                 }
               ]}
               data={orders}
