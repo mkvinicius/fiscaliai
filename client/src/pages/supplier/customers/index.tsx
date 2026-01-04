@@ -1,10 +1,12 @@
 import { useState } from "react";
 import { DataTable } from "@/components/ui/data-table";
 import { Input } from "@/components/ui/input";
-import { Search, Building2, Users, TrendingUp, DollarSign } from "lucide-react";
+import { Search, Building2, Users, TrendingUp, DollarSign, ArrowRight } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { FilterSheet } from "@/components/ui/filter-sheet";
+import { Button } from "@/components/ui/button";
+import { Link, useLocation } from "wouter";
 
 const STATUS_OPTIONS = [
   { id: 'active', label: 'Ativo' },
@@ -40,37 +42,42 @@ export default function SupplierCustomersList() {
     const config = statusConfig[row.status] || statusConfig.active;
     
     return (
-      <Card className="premium-shadow-sm active:scale-[0.98] transition-all">
-        <CardContent className="p-4">
-          <div className="flex items-start gap-3">
-            <div className="h-12 w-12 rounded-xl bg-primary/10 flex items-center justify-center text-primary font-bold text-lg shrink-0">
-              {row.name.charAt(0)}
-            </div>
-            <div className="flex-1 min-w-0">
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0 flex-1">
-                  <h3 className="font-semibold text-base truncate">{row.name}</h3>
-                  <p className="text-xs text-muted-foreground mt-0.5">{row.cnpj}</p>
-                </div>
-                <Badge variant="secondary" className={`rounded-md font-medium text-[10px] shrink-0 ${config.className}`}>
-                  {config.label}
-                </Badge>
+      <Link href={`/app/supplier/customers/${row.id}`} className="block">
+        <Card className="premium-shadow-sm active:scale-[0.98] transition-all cursor-pointer hover:border-primary/30" data-testid={`card-customer-${row.id}`}>
+          <CardContent className="p-4">
+            <div className="flex items-start gap-3">
+              <div className="h-12 w-12 rounded-xl bg-primary/10 flex items-center justify-center text-primary font-bold text-lg shrink-0">
+                {row.name.charAt(0)}
               </div>
-              
-              <div className="flex items-center gap-4 mt-3 pt-3 border-t text-sm">
-                <div>
-                  <span className="text-muted-foreground text-xs">Pedidos</span>
-                  <p className="font-semibold">{row.totalOrders}</p>
+              <div className="flex-1 min-w-0">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0 flex-1">
+                    <h3 className="font-semibold text-base truncate">{row.name}</h3>
+                    <p className="text-xs text-muted-foreground mt-0.5">{row.cnpj}</p>
+                  </div>
+                  <Badge variant="secondary" className={`rounded-md font-medium text-[10px] shrink-0 ${config.className}`}>
+                    {config.label}
+                  </Badge>
                 </div>
-                <div>
-                  <span className="text-muted-foreground text-xs">Total</span>
-                  <p className="font-semibold text-emerald-600">R$ {row.totalSpent.toLocaleString('pt-BR')}</p>
+                
+                <div className="flex items-center justify-between mt-3 pt-3 border-t text-sm">
+                  <div className="flex items-center gap-4">
+                    <div>
+                      <span className="text-muted-foreground text-xs">Pedidos</span>
+                      <p className="font-semibold">{row.totalOrders}</p>
+                    </div>
+                    <div>
+                      <span className="text-muted-foreground text-xs">Total</span>
+                      <p className="font-semibold text-emerald-600">R$ {row.totalSpent.toLocaleString('pt-BR')}</p>
+                    </div>
+                  </div>
+                  <ArrowRight className="h-4 w-4 text-muted-foreground" />
                 </div>
               </div>
             </div>
-          </div>
-        </CardContent>
-      </Card>
+          </CardContent>
+        </Card>
+      </Link>
     );
   };
 
@@ -197,6 +204,16 @@ export default function SupplierCustomersList() {
                   </Badge>
                 )
               }
+            },
+            { 
+              header: "", 
+              cell: (row: any) => (
+                <Link href={`/app/supplier/customers/${row.id}`}>
+                  <Button variant="ghost" size="sm" className="gap-1" data-testid={`button-view-customer-${row.id}`}>
+                    Ver <ArrowRight className="h-3 w-3" />
+                  </Button>
+                </Link>
+              )
             }
           ]}
           data={filteredCustomers}
