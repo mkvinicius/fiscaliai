@@ -43,6 +43,8 @@ import SupplierQuotesList from "@/pages/supplier/quotes/index";
 import SupplierOrdersList from "@/pages/supplier/orders/index";
 import SupplierCustomersList from "@/pages/supplier/customers/index";
 import SupplierMessagesPage from "@/pages/supplier/messages/index";
+import SupplierReferralsPage from "@/pages/supplier/referrals/index";
+import SupplierCreditsPage from "@/pages/supplier/credits/index";
 
 // Placeholder for missing pages
 function Placeholder({ title }: { title: string }) {
@@ -98,6 +100,8 @@ function AppRoutes() {
              <Route path="/app/supplier/orders" component={SupplierOrdersList} />
              <Route path="/app/supplier/customers" component={SupplierCustomersList} />
              <Route path="/app/supplier/messages" component={SupplierMessagesPage} />
+             <Route path="/app/supplier/referrals" component={SupplierReferralsPage} />
+             <Route path="/app/supplier/credits" component={SupplierCreditsPage} />
           </Switch>
         </DashboardLayout>
       </Route>

@@ -77,40 +77,50 @@ export default function SupplierDashboard() {
 
       {/* KPIs - 2x2 no mobile, 4 colunas no desktop */}
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:gap-6 lg:grid-cols-4">
-        <KPICard 
-          title="RFQs Abertas" 
-          value={openRfqs.length} 
-          icon={FileText}
-          description="Aguardando cotação"
-          iconClassName={openRfqs.length > 0 ? "bg-blue-500/10 text-blue-500" : undefined}
-          className={openRfqs.length > 0 ? "border-blue-200/50 bg-blue-50/50 dark:bg-blue-900/10" : ""}
-          data-testid="kpi-open-rfqs"
-        />
-        <KPICard 
-          title="Pedidos Ativos" 
-          value={pendingOrders.length} 
-          icon={ShoppingCart}
-          description="Pendente de entrega"
-          iconClassName="bg-amber-500/10 text-amber-500"
-          data-testid="kpi-active-orders"
-        />
-        <KPICard 
-          title="Indicados" 
-          value={referralRegistrations.length} 
-          icon={Users}
-          description="Compradores"
-          iconClassName="bg-violet-500/10 text-violet-500"
-          data-testid="kpi-referrals"
-        />
-        <KPICard 
-          title="Créditos" 
-          value={`R$ ${referralCredits?.totalCredits || '0'}`}
-          icon={Gift}
-          description="Por indicações"
-          className="border-success/30 bg-success/5"
-          iconClassName="bg-success/10 text-success"
-          data-testid="kpi-credits"
-        />
+        <Link href="/app/supplier/rfqs" className="block">
+          <KPICard 
+            title="RFQs Abertas" 
+            value={openRfqs.length} 
+            icon={FileText}
+            description="Aguardando cotação"
+            iconClassName={openRfqs.length > 0 ? "bg-blue-500/10 text-blue-500" : undefined}
+            className={`cursor-pointer hover:border-primary/30 transition-colors ${openRfqs.length > 0 ? "border-blue-200/50 bg-blue-50/50 dark:bg-blue-900/10" : ""}`}
+            data-testid="kpi-open-rfqs"
+          />
+        </Link>
+        <Link href="/app/supplier/orders" className="block">
+          <KPICard 
+            title="Pedidos Ativos" 
+            value={pendingOrders.length} 
+            icon={ShoppingCart}
+            description="Pendente de entrega"
+            iconClassName="bg-amber-500/10 text-amber-500"
+            className="cursor-pointer hover:border-primary/30 transition-colors"
+            data-testid="kpi-active-orders"
+          />
+        </Link>
+        <Link href="/app/supplier/referrals" className="block">
+          <KPICard 
+            title="Indicados" 
+            value={referralRegistrations.length} 
+            icon={Users}
+            description="Compradores"
+            iconClassName="bg-violet-500/10 text-violet-500"
+            className="cursor-pointer hover:border-primary/30 transition-colors"
+            data-testid="kpi-referrals"
+          />
+        </Link>
+        <Link href="/app/supplier/credits" className="block">
+          <KPICard 
+            title="Créditos" 
+            value={`R$ ${referralCredits?.totalCredits || '0'}`}
+            icon={Gift}
+            description="Por indicações"
+            className="cursor-pointer hover:border-primary/30 transition-colors border-success/30 bg-success/5"
+            iconClassName="bg-success/10 text-success"
+            data-testid="kpi-credits"
+          />
+        </Link>
       </div>
 
       {/* Card de Indicação - Mobile optimizado */}
