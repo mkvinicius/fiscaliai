@@ -5,7 +5,6 @@ import { Search, ShoppingCart, ArrowRight, Package, TrendingUp, Clock } from "lu
 import { useLocation } from "wouter";
 import { Badge } from "@/components/ui/badge";
 import { useQuery } from "@tanstack/react-query";
-import { api } from "@/lib/api";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { FilterSheet } from "@/components/ui/filter-sheet";
@@ -24,8 +23,7 @@ export default function SupplierOrdersList() {
   const [_, setLocation] = useLocation();
 
   const { data: orders = [], isLoading } = useQuery({
-    queryKey: ['orders'],
-    queryFn: () => api.getOrders(),
+    queryKey: ['/api/orders'],
   });
 
   const filteredOrders = (orders as any[]).filter((o: any) => {
@@ -67,7 +65,7 @@ export default function SupplierOrdersList() {
               <div className="flex items-center justify-between mt-3 pt-3 border-t">
                 <div className="flex items-center gap-3">
                   <span className="font-semibold text-sm">
-                    R$ {(row.totalValue || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                    R$ {(parseFloat(row.totalAmount) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                   </span>
                   <div className="flex items-center gap-1 text-xs text-muted-foreground">
                     <Clock className="h-3 w-3" />
@@ -78,6 +76,7 @@ export default function SupplierOrdersList() {
                   size="sm" 
                   variant="ghost"
                   className="gap-1 rounded-lg h-8 px-2"
+                  onClick={(e) => { e.stopPropagation(); setLocation(`/app/supplier/orders/${row.id}`); }}
                   data-testid={`button-view-order-${row.id}`}
                 >
                   Ver <ArrowRight className="h-3 w-3" />
@@ -197,7 +196,7 @@ export default function SupplierOrdersList() {
               header: "Valor", 
               cell: (row: any) => (
                 <span className="font-semibold">
-                  R$ {(row.totalValue || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                  R$ {(parseFloat(row.totalAmount) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                 </span>
               )
             },
@@ -227,6 +226,7 @@ export default function SupplierOrdersList() {
                   variant="ghost" 
                   size="sm" 
                   className="gap-2 rounded-lg"
+                  onClick={(e) => { e.stopPropagation(); setLocation(`/app/supplier/orders/${row.id}`); }}
                   data-testid={`button-view-order-${row.id}`}
                 >
                   Ver <ArrowRight className="h-3 w-3" />
@@ -237,6 +237,7 @@ export default function SupplierOrdersList() {
           ]}
           data={filteredOrders}
           isLoading={isLoading}
+          onRowClick={(row: any) => setLocation(`/app/supplier/orders/${row.id}`)}
           emptyMessage="Nenhum pedido encontrado."
           mobileCard={MobileOrderCard}
         />
