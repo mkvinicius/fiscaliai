@@ -564,7 +564,7 @@ export class DatabaseStorage implements IStorage {
     for (const [buyerOrgId, data] of customerMap) {
       const org = await this.getOrg(buyerOrgId);
       if (org) {
-        const totalValue = data.orders.reduce((sum, o) => sum + parseFloat(o.total), 0);
+        const totalValue = data.orders.reduce((sum, o) => sum + parseFloat(o.totalAmount), 0);
         const lastOrderDate = data.orders.length > 0 
           ? new Date(Math.max(...data.orders.map(o => o.createdAt.getTime())))
           : null;

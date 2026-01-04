@@ -913,7 +913,7 @@ export async function registerRoutes(
       }
 
       const orders = await storage.getSupplierCustomerOrders(user.currentOrgId, customerId);
-      const totalValue = orders.reduce((sum, o) => sum + parseFloat(o.total), 0);
+      const totalValue = orders.reduce((sum, o) => sum + parseFloat(o.totalAmount), 0);
 
       res.json({
         customer: customerOrg,

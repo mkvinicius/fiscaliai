@@ -1,62 +1,73 @@
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { DataTable } from "@/components/ui/data-table";
 import { Input } from "@/components/ui/input";
 import { Search, Building2, Users, TrendingUp, DollarSign, ArrowRight } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
-import { FilterSheet } from "@/components/ui/filter-sheet";
 import { Button } from "@/components/ui/button";
-import { Link, useLocation } from "wouter";
+import { Link } from "wouter";
+import { Skeleton } from "@/components/ui/skeleton";
+import type { Org } from "@shared/schema";
 
-const STATUS_OPTIONS = [
-  { id: 'active', label: 'Ativo' },
-  { id: 'inactive', label: 'Inativo' },
-];
-
-const MOCK_CUSTOMERS = [
-  { id: "1", name: "Empresa Alpha Ltda", cnpj: "12.345.678/0001-99", totalOrders: 15, totalSpent: 45000, lastOrder: "2024-01-10", status: "active" },
-  { id: "2", name: "Indústria Beta S.A.", cnpj: "98.765.432/0001-11", totalOrders: 8, totalSpent: 28000, lastOrder: "2024-01-08", status: "active" },
-  { id: "3", name: "Comércio Gama ME", cnpj: "11.222.333/0001-44", totalOrders: 3, totalSpent: 5500, lastOrder: "2024-01-05", status: "inactive" },
-];
+interface CustomerData {
+  org: Org;
+  totalOrders: number;
+  totalValue: number;
+  lastOrderDate: string | null;
+}
 
 export default function SupplierCustomersList() {
   const [search, setSearch] = useState("");
-  const [selectedStatuses, setSelectedStatuses] = useState<string[]>([]);
 
-  const filteredCustomers = MOCK_CUSTOMERS.filter((c) => {
-    const matchesSearch = c.name.toLowerCase().includes(search.toLowerCase()) ||
-      c.cnpj.includes(search);
-    const matchesStatus = selectedStatuses.length === 0 || selectedStatuses.includes(c.status);
-    return matchesSearch && matchesStatus;
+  const { data: customers = [], isLoading } = useQuery<CustomerData[]>({
+    queryKey: ['/api/supplier/customers'],
   });
 
-  const totalRevenue = MOCK_CUSTOMERS.reduce((acc, c) => acc + c.totalSpent, 0);
-  const activeCustomers = MOCK_CUSTOMERS.filter(c => c.status === 'active').length;
+  const filteredCustomers = customers.filter((c) => {
+    const matchesSearch = c.org.name.toLowerCase().includes(search.toLowerCase()) ||
+      c.org.cnpj.includes(search);
+    return matchesSearch;
+  });
 
-  const statusConfig: Record<string, { label: string; className: string }> = {
-    active: { label: "Ativo", className: "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400" },
-    inactive: { label: "Inativo", className: "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300" },
-  };
+  const totalRevenue = customers.reduce((acc, c) => acc + c.totalValue, 0);
+  const totalOrders = customers.reduce((acc, c) => acc + c.totalOrders, 0);
 
-  const MobileCustomerCard = (row: any, index: number) => {
-    const config = statusConfig[row.status] || statusConfig.active;
-    
+  if (isLoading) {
     return (
-      <Link href={`/app/supplier/customers/${row.id}`} className="block">
-        <Card className="premium-shadow-sm active:scale-[0.98] transition-all cursor-pointer hover:border-primary/30" data-testid={`card-customer-${row.id}`}>
+      <div className="space-y-6 sm:space-y-8">
+        <div>
+          <Skeleton className="h-8 w-48" />
+          <Skeleton className="h-4 w-64 mt-2" />
+        </div>
+        <div className="grid grid-cols-3 gap-3">
+          <Skeleton className="h-24 rounded-xl" />
+          <Skeleton className="h-24 rounded-xl" />
+          <Skeleton className="h-24 rounded-xl" />
+        </div>
+        <Skeleton className="h-11 rounded-xl" />
+        <Skeleton className="h-64 rounded-xl" />
+      </div>
+    );
+  }
+
+  const MobileCustomerCard = (row: CustomerData, index: number) => {
+    return (
+      <Link href={`/app/supplier/customers/${row.org.id}`} className="block">
+        <Card className="premium-shadow-sm active:scale-[0.98] transition-all cursor-pointer hover:border-primary/30" data-testid={`card-customer-${row.org.id}`}>
           <CardContent className="p-4">
             <div className="flex items-start gap-3">
               <div className="h-12 w-12 rounded-xl bg-primary/10 flex items-center justify-center text-primary font-bold text-lg shrink-0">
-                {row.name.charAt(0)}
+                {row.org.name.charAt(0)}
               </div>
               <div className="flex-1 min-w-0">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0 flex-1">
-                    <h3 className="font-semibold text-base truncate">{row.name}</h3>
-                    <p className="text-xs text-muted-foreground mt-0.5">{row.cnpj}</p>
+                    <h3 className="font-semibold text-base truncate">{row.org.name}</h3>
+                    <p className="text-xs text-muted-foreground mt-0.5">{row.org.cnpj}</p>
                   </div>
-                  <Badge variant="secondary" className={`rounded-md font-medium text-[10px] shrink-0 ${config.className}`}>
-                    {config.label}
+                  <Badge variant="secondary" className="rounded-md font-medium text-[10px] shrink-0 bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400">
+                    Ativo
                   </Badge>
                 </div>
                 
@@ -68,7 +79,7 @@ export default function SupplierCustomersList() {
                     </div>
                     <div>
                       <span className="text-muted-foreground text-xs">Total</span>
-                      <p className="font-semibold text-emerald-600">R$ {row.totalSpent.toLocaleString('pt-BR')}</p>
+                      <p className="font-semibold text-emerald-600">R$ {row.totalValue.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p>
                     </div>
                   </div>
                   <ArrowRight className="h-4 w-4 text-muted-foreground" />
@@ -100,8 +111,8 @@ export default function SupplierCustomersList() {
                 <Users className="h-5 w-5" />
               </div>
               <div className="text-center sm:text-left">
-                <p className="text-xl sm:text-2xl font-bold">{MOCK_CUSTOMERS.length}</p>
-                <p className="text-[10px] sm:text-xs text-muted-foreground">Total</p>
+                <p className="text-xl sm:text-2xl font-bold">{customers.length}</p>
+                <p className="text-[10px] sm:text-xs text-muted-foreground">Clientes</p>
               </div>
             </div>
           </CardContent>
@@ -113,8 +124,8 @@ export default function SupplierCustomersList() {
                 <TrendingUp className="h-5 w-5" />
               </div>
               <div className="text-center sm:text-left">
-                <p className="text-xl sm:text-2xl font-bold">{activeCustomers}</p>
-                <p className="text-[10px] sm:text-xs text-muted-foreground">Ativos</p>
+                <p className="text-xl sm:text-2xl font-bold">{totalOrders}</p>
+                <p className="text-[10px] sm:text-xs text-muted-foreground">Pedidos</p>
               </div>
             </div>
           </CardContent>
@@ -145,12 +156,6 @@ export default function SupplierCustomersList() {
             data-testid="input-search-customers"
           />
         </div>
-        <FilterSheet 
-          statusOptions={STATUS_OPTIONS}
-          selectedStatuses={selectedStatuses}
-          onStatusChange={setSelectedStatuses}
-          onClear={() => setSelectedStatuses([])}
-        />
       </div>
 
       {filteredCustomers.length === 0 ? (
@@ -170,46 +175,43 @@ export default function SupplierCustomersList() {
           columns={[
             { 
               header: "Cliente", 
-              cell: (row: any) => (
+              cell: (row: CustomerData) => (
                 <div className="flex items-center gap-3">
                   <div className="h-10 w-10 rounded-xl bg-primary/10 flex items-center justify-center text-primary font-semibold shrink-0">
-                    {row.name.charAt(0)}
+                    {row.org.name.charAt(0)}
                   </div>
                   <div className="min-w-0">
-                    <p className="font-semibold truncate">{row.name}</p>
-                    <p className="text-xs text-muted-foreground">{row.cnpj}</p>
+                    <p className="font-semibold truncate">{row.org.name}</p>
+                    <p className="text-xs text-muted-foreground">{row.org.cnpj}</p>
                   </div>
                 </div>
               )
             },
             { 
               header: "Pedidos", 
-              cell: (row: any) => (
+              cell: (row: CustomerData) => (
                 <span className="font-medium">{row.totalOrders}</span>
               )
             },
             { 
               header: "Total Gasto", 
-              cell: (row: any) => (
-                <span className="font-semibold text-emerald-600">R$ {row.totalSpent.toLocaleString('pt-BR')}</span>
+              cell: (row: CustomerData) => (
+                <span className="font-semibold text-emerald-600">R$ {row.totalValue.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
               )
             },
             { 
-              header: "Status", 
-              cell: (row: any) => {
-                const config = statusConfig[row.status] || statusConfig.active;
-                return (
-                  <Badge variant="secondary" className={`rounded-md font-medium ${config.className}`}>
-                    {config.label}
-                  </Badge>
-                )
-              }
+              header: "Último Pedido", 
+              cell: (row: CustomerData) => (
+                <span className="text-sm text-muted-foreground">
+                  {row.lastOrderDate ? new Date(row.lastOrderDate).toLocaleDateString('pt-BR') : '-'}
+                </span>
+              )
             },
             { 
               header: "", 
-              cell: (row: any) => (
-                <Link href={`/app/supplier/customers/${row.id}`}>
-                  <Button variant="ghost" size="sm" className="gap-1" data-testid={`button-view-customer-${row.id}`}>
+              cell: (row: CustomerData) => (
+                <Link href={`/app/supplier/customers/${row.org.id}`}>
+                  <Button variant="ghost" size="sm" className="gap-1" data-testid={`button-view-customer-${row.org.id}`}>
                     Ver <ArrowRight className="h-3 w-3" />
                   </Button>
                 </Link>

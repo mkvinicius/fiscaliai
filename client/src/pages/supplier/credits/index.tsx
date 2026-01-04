@@ -1,18 +1,52 @@
+import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Gift, DollarSign, TrendingUp, Clock, ArrowUpRight, ArrowDownRight, Wallet, ChevronRight } from "lucide-react";
+import { Gift, DollarSign, TrendingUp, Clock, ArrowUpRight, ArrowDownRight, Wallet, ChevronRight, Loader2 } from "lucide-react";
 import { Link } from "wouter";
+import { Skeleton } from "@/components/ui/skeleton";
 
-const MOCK_TRANSACTIONS = [
-  { id: "1", type: "credit", description: "Bônus de indicação - Empresa Alpha", amount: 199.90, date: "2024-01-10" },
-  { id: "2", type: "debit", description: "Desconto aplicado - Fatura Janeiro", amount: -50.00, date: "2024-01-15" },
-  { id: "3", type: "credit", description: "Bônus de indicação - Indústria Beta", amount: 199.90, date: "2024-01-20" },
-];
+interface CreditTransaction {
+  id: string;
+  type: 'credit' | 'debit';
+  amount: string;
+  description: string;
+  createdAt: string;
+  metadata?: any;
+}
+
+interface CreditsData {
+  balance: number;
+  totalEarned: number;
+  totalUsed: number;
+  transactions: CreditTransaction[];
+}
 
 export default function SupplierCreditsPage() {
-  const totalCredits = MOCK_TRANSACTIONS.reduce((acc, t) => acc + t.amount, 0);
-  const totalEarned = MOCK_TRANSACTIONS.filter(t => t.type === 'credit').reduce((acc, t) => acc + t.amount, 0);
-  const totalUsed = Math.abs(MOCK_TRANSACTIONS.filter(t => t.type === 'debit').reduce((acc, t) => acc + t.amount, 0));
+  const { data, isLoading, error } = useQuery<CreditsData>({
+    queryKey: ['/api/supplier/credits'],
+  });
+
+  if (isLoading) {
+    return (
+      <div className="space-y-6 sm:space-y-8">
+        <div>
+          <Skeleton className="h-8 w-48" />
+          <Skeleton className="h-4 w-64 mt-2" />
+        </div>
+        <Skeleton className="h-32 w-full rounded-xl" />
+        <div className="grid grid-cols-2 gap-3">
+          <Skeleton className="h-24 rounded-xl" />
+          <Skeleton className="h-24 rounded-xl" />
+        </div>
+        <Skeleton className="h-64 rounded-xl" />
+      </div>
+    );
+  }
+
+  const balance = data?.balance || 0;
+  const totalEarned = data?.totalEarned || 0;
+  const totalUsed = data?.totalUsed || 0;
+  const transactions = data?.transactions || [];
 
   return (
     <div className="space-y-6 sm:space-y-8">
@@ -34,7 +68,7 @@ export default function SupplierCreditsPage() {
             <div className="text-center sm:text-left">
               <p className="text-sm text-muted-foreground mb-1">Saldo Disponível</p>
               <p className="text-3xl sm:text-4xl font-bold text-emerald-600" data-testid="text-credit-balance">
-                R$ {totalCredits.toFixed(2).replace('.', ',')}
+                R$ {balance.toFixed(2).replace('.', ',')}
               </p>
               <p className="text-xs text-muted-foreground mt-2">
                 Utilize seus créditos para descontos nas próximas faturas
@@ -85,53 +119,58 @@ export default function SupplierCreditsPage() {
           </CardTitle>
         </CardHeader>
         <CardContent>
-          {MOCK_TRANSACTIONS.length === 0 ? (
+          {transactions.length === 0 ? (
             <div className="text-center py-8">
               <div className="h-14 w-14 rounded-2xl bg-muted/50 flex items-center justify-center mx-auto mb-4">
                 <Gift className="h-7 w-7 text-muted-foreground/50" />
               </div>
               <h3 className="font-semibold text-base mb-2">Nenhuma transação ainda</h3>
               <p className="text-muted-foreground text-sm max-w-md mx-auto">
-                Suas transações de créditos aparecerão aqui.
+                Suas transações de créditos aparecerão aqui quando você receber bônus de indicações.
               </p>
             </div>
           ) : (
             <div className="space-y-3">
-              {MOCK_TRANSACTIONS.map((transaction) => (
-                <Link key={transaction.id} href={`/app/supplier/credits/${transaction.id}`} className="block">
-                  <div 
-                    className="flex items-center gap-3 p-3 rounded-xl bg-muted/30 border cursor-pointer hover:border-primary/30 transition-all active:scale-[0.98]"
-                    data-testid={`card-transaction-${transaction.id}`}
-                  >
-                    <div className={`h-10 w-10 rounded-xl flex items-center justify-center shrink-0 ${
-                      transaction.type === 'credit' 
-                        ? 'bg-emerald-500/10 text-emerald-500' 
-                        : 'bg-amber-500/10 text-amber-500'
-                    }`}>
-                      {transaction.type === 'credit' ? (
-                        <ArrowUpRight className="h-5 w-5" />
-                      ) : (
-                        <ArrowDownRight className="h-5 w-5" />
-                      )}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="font-semibold text-sm truncate">{transaction.description}</p>
-                      <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                        <Clock className="h-3 w-3" />
-                        {new Date(transaction.date).toLocaleDateString('pt-BR')}
+              {transactions.map((transaction) => {
+                const amount = parseFloat(transaction.amount);
+                const isCredit = transaction.type === 'credit';
+                
+                return (
+                  <Link key={transaction.id} href={`/app/supplier/credits/${transaction.id}`} className="block">
+                    <div 
+                      className="flex items-center gap-3 p-3 rounded-xl bg-muted/30 border cursor-pointer hover:border-primary/30 transition-all active:scale-[0.98]"
+                      data-testid={`card-transaction-${transaction.id}`}
+                    >
+                      <div className={`h-10 w-10 rounded-xl flex items-center justify-center shrink-0 ${
+                        isCredit 
+                          ? 'bg-emerald-500/10 text-emerald-500' 
+                          : 'bg-amber-500/10 text-amber-500'
+                      }`}>
+                        {isCredit ? (
+                          <ArrowUpRight className="h-5 w-5" />
+                        ) : (
+                          <ArrowDownRight className="h-5 w-5" />
+                        )}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="font-semibold text-sm truncate">{transaction.description}</p>
+                        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                          <Clock className="h-3 w-3" />
+                          {new Date(transaction.createdAt).toLocaleDateString('pt-BR')}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className={`text-sm font-bold ${
+                          isCredit ? 'text-emerald-600' : 'text-amber-600'
+                        }`}>
+                          {isCredit ? '+' : '-'}R$ {Math.abs(amount).toFixed(2).replace('.', ',')}
+                        </span>
+                        <ChevronRight className="h-4 w-4 text-muted-foreground" />
                       </div>
                     </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <span className={`text-sm font-bold ${
-                        transaction.type === 'credit' ? 'text-emerald-600' : 'text-amber-600'
-                      }`}>
-                        {transaction.amount > 0 ? '+' : ''}R$ {Math.abs(transaction.amount).toFixed(2).replace('.', ',')}
-                      </span>
-                      <ChevronRight className="h-4 w-4 text-muted-foreground" />
-                    </div>
-                  </div>
-                </Link>
-              ))}
+                  </Link>
+                );
+              })}
             </div>
           )}
         </CardContent>
@@ -149,6 +188,11 @@ export default function SupplierCreditsPage() {
                 Indique compradores para o Hub Pedidos e ganhe R$ 199,90 por cada indicação ativa.
               </p>
             </div>
+            <Link href="/app/supplier/referrals">
+              <button className="text-primary text-sm font-medium hover:underline flex items-center gap-1">
+                Ver indicações <ChevronRight className="h-4 w-4" />
+              </button>
+            </Link>
           </div>
         </CardContent>
       </Card>

@@ -1,34 +1,75 @@
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Users, Copy, Check, Gift, TrendingUp, Clock, Building2 } from "lucide-react";
-import { useApp } from "@/lib/store";
+import { Skeleton } from "@/components/ui/skeleton";
 
-const MOCK_REFERRALS = [
-  { id: "1", name: "Empresa Alpha Ltda", date: "2024-01-10", status: "active", bonus: 199.90 },
-  { id: "2", name: "Indústria Beta S.A.", date: "2024-01-05", status: "pending", bonus: 0 },
-];
+interface ReferralProfile {
+  id: string;
+  code: string;
+  isActive: string;
+  totalCredits: string;
+}
+
+interface ReferralRegistration {
+  id: string;
+  buyerOrgName: string;
+  buyerOrgCnpj: string;
+  bonusAmount: string;
+  bonusCredited: string;
+  registeredAt: string;
+}
 
 export default function SupplierReferralsPage() {
-  const { currentOrg } = useApp();
   const [copied, setCopied] = useState(false);
   
-  const referralCode = currentOrg?.referralCode || "FORNJC7N";
-  const totalReferrals = MOCK_REFERRALS.length;
-  const activeReferrals = MOCK_REFERRALS.filter(r => r.status === 'active').length;
-  const totalBonus = MOCK_REFERRALS.reduce((acc, r) => acc + r.bonus, 0);
+  const { data: profile, isLoading: profileLoading } = useQuery<ReferralProfile>({
+    queryKey: ['/api/referral/profile'],
+  });
+
+  const { data: registrations = [], isLoading: registrationsLoading } = useQuery<ReferralRegistration[]>({
+    queryKey: ['/api/referral/registrations'],
+  });
 
   const handleCopy = () => {
-    navigator.clipboard.writeText(referralCode);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    if (profile?.code) {
+      navigator.clipboard.writeText(profile.code);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    }
   };
 
+  const isLoading = profileLoading || registrationsLoading;
+
+  if (isLoading) {
+    return (
+      <div className="space-y-6 sm:space-y-8">
+        <div>
+          <Skeleton className="h-8 w-64" />
+          <Skeleton className="h-4 w-80 mt-2" />
+        </div>
+        <div className="grid grid-cols-3 gap-3">
+          <Skeleton className="h-24 rounded-xl" />
+          <Skeleton className="h-24 rounded-xl" />
+          <Skeleton className="h-24 rounded-xl" />
+        </div>
+        <Skeleton className="h-40 rounded-xl" />
+        <Skeleton className="h-48 rounded-xl" />
+      </div>
+    );
+  }
+
+  const referralCode = profile?.code || "CARREGANDO";
+  const totalCredits = parseFloat(profile?.totalCredits || '0');
+  const totalReferrals = registrations.length;
+  const activeReferrals = registrations.filter(r => r.bonusCredited === 'true').length;
+
   const statusConfig: Record<string, { label: string; className: string }> = {
-    active: { label: "Ativo", className: "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400" },
-    pending: { label: "Pendente", className: "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400" },
+    true: { label: "Ativo", className: "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400" },
+    false: { label: "Pendente", className: "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400" },
   };
 
   return (
@@ -76,7 +117,9 @@ export default function SupplierReferralsPage() {
                 <Gift className="h-5 w-5" />
               </div>
               <div className="text-center sm:text-left">
-                <p className="text-lg sm:text-xl font-bold text-emerald-600" data-testid="text-total-bonus">R$ {totalBonus.toFixed(2)}</p>
+                <p className="text-lg sm:text-xl font-bold text-emerald-600" data-testid="text-total-bonus">
+                  R$ {totalCredits.toFixed(2).replace('.', ',')}
+                </p>
                 <p className="text-[10px] sm:text-xs text-muted-foreground">Bônus Total</p>
               </div>
             </div>
@@ -121,7 +164,7 @@ export default function SupplierReferralsPage() {
           <CardTitle className="text-lg">Seus Indicados</CardTitle>
         </CardHeader>
         <CardContent>
-          {MOCK_REFERRALS.length === 0 ? (
+          {registrations.length === 0 ? (
             <div className="text-center py-8">
               <div className="h-14 w-14 rounded-2xl bg-muted/50 flex items-center justify-center mx-auto mb-4">
                 <Users className="h-7 w-7 text-muted-foreground/50" />
@@ -133,8 +176,10 @@ export default function SupplierReferralsPage() {
             </div>
           ) : (
             <div className="space-y-3">
-              {MOCK_REFERRALS.map((referral) => {
-                const config = statusConfig[referral.status] || statusConfig.pending;
+              {registrations.map((referral) => {
+                const config = statusConfig[referral.bonusCredited] || statusConfig.false;
+                const bonus = parseFloat(referral.bonusAmount || '199.90');
+                
                 return (
                   <div 
                     key={referral.id}
@@ -144,16 +189,16 @@ export default function SupplierReferralsPage() {
                       <Building2 className="h-5 w-5" />
                     </div>
                     <div className="flex-1 min-w-0">
-                      <p className="font-semibold text-sm truncate">{referral.name}</p>
+                      <p className="font-semibold text-sm truncate">{referral.buyerOrgName}</p>
                       <div className="flex items-center gap-2 text-xs text-muted-foreground">
                         <Clock className="h-3 w-3" />
-                        {new Date(referral.date).toLocaleDateString('pt-BR')}
+                        {new Date(referral.registeredAt).toLocaleDateString('pt-BR')}
                       </div>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
-                      {referral.bonus > 0 && (
+                      {referral.bonusCredited === 'true' && (
                         <span className="text-sm font-semibold text-emerald-600">
-                          +R$ {referral.bonus.toFixed(2)}
+                          +R$ {bonus.toFixed(2).replace('.', ',')}
                         </span>
                       )}
                       <Badge variant="secondary" className={`rounded-md font-medium text-[10px] ${config.className}`}>
