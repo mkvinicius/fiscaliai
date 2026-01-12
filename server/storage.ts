@@ -561,12 +561,12 @@ export class DatabaseStorage implements IStorage {
     
     // Build result with org details
     const result = [];
-    for (const [buyerOrgId, data] of customerMap) {
+    for (const [buyerOrgId, data] of Array.from(customerMap.entries())) {
       const org = await this.getOrg(buyerOrgId);
       if (org) {
-        const totalValue = data.orders.reduce((sum, o) => sum + parseFloat(o.totalAmount), 0);
+        const totalValue = data.orders.reduce((sum: number, o: PurchaseOrder) => sum + parseFloat(o.totalAmount), 0);
         const lastOrderDate = data.orders.length > 0 
-          ? new Date(Math.max(...data.orders.map(o => o.createdAt.getTime())))
+          ? new Date(Math.max(...data.orders.map((o: PurchaseOrder) => o.createdAt.getTime())))
           : null;
         
         result.push({
@@ -590,6 +590,86 @@ export class DatabaseStorage implements IStorage {
         eq(purchaseOrders.buyerOrgId, customerOrgId)
       ))
       .orderBy(desc(purchaseOrders.createdAt));
+  }
+
+  // ===== SMART FEATURES =====
+  
+  // Get products with low stock (below minQty)
+  async getLowStockProducts(orgId: string): Promise<Product[]> {
+    return await db.select().from(products)
+      .where(and(
+        eq(products.orgId, orgId),
+        sql`${products.currentQty} < ${products.minQty}`
+      ))
+      .orderBy(products.currentQty);
+  }
+
+  // Get suggested suppliers based on order history for a buyer
+  async getSuggestedSuppliers(buyerOrgId: string, limit: number = 5): Promise<{org: Org, orderCount: number, totalValue: number, lastOrderDate: Date | null}[]> {
+    const orders = await db.select().from(purchaseOrders)
+      .where(eq(purchaseOrders.buyerOrgId, buyerOrgId));
+    
+    const supplierMap = new Map<string, {orderCount: number, totalValue: number, lastOrderDate: Date | null}>();
+    
+    for (const order of orders) {
+      const existing = supplierMap.get(order.supplierOrgId) || { orderCount: 0, totalValue: 0, lastOrderDate: null };
+      existing.orderCount++;
+      existing.totalValue += parseFloat(order.totalAmount);
+      if (!existing.lastOrderDate || order.createdAt > existing.lastOrderDate) {
+        existing.lastOrderDate = order.createdAt;
+      }
+      supplierMap.set(order.supplierOrgId, existing);
+    }
+    
+    const result = [];
+    for (const [supplierOrgId, stats] of Array.from(supplierMap.entries())) {
+      const org = await this.getOrg(supplierOrgId);
+      if (org && org.type === 'supplier') {
+        result.push({ org, ...stats });
+      }
+    }
+    
+    // Sort by order count + value (weighted score)
+    result.sort((a, b) => (b.orderCount * 1000 + b.totalValue) - (a.orderCount * 1000 + a.totalValue));
+    return result.slice(0, limit);
+  }
+
+  // Get quotes for comparison with scoring
+  async getQuotesWithScoring(rfqId: string): Promise<{quote: Quote, supplier: Org | undefined, score: number, rank: number, analysis: {priceScore: number, isBestPrice: boolean}}[]> {
+    const allQuotes = await this.getQuotesByRfq(rfqId);
+    if (allQuotes.length === 0) return [];
+    
+    // Calculate price scores
+    const prices = allQuotes.map(q => parseFloat(q.totalAmount));
+    const minPrice = Math.min(...prices);
+    const maxPrice = Math.max(...prices);
+    const priceRange = maxPrice - minPrice || 1;
+    
+    const quotesWithScores = await Promise.all(allQuotes.map(async (quote) => {
+      const supplier = await this.getOrg(quote.supplierOrgId);
+      const price = parseFloat(quote.totalAmount);
+      
+      // Price score: 100 for lowest, decreasing for higher prices
+      const priceScore = Math.round(100 - ((price - minPrice) / priceRange) * 100);
+      const isBestPrice = price === minPrice;
+      
+      // Overall score (can be expanded with delivery time, history, etc.)
+      const score = priceScore;
+      
+      return {
+        quote,
+        supplier,
+        score,
+        rank: 0,
+        analysis: { priceScore, isBestPrice }
+      };
+    }));
+    
+    // Sort by score and assign ranks
+    quotesWithScores.sort((a, b) => b.score - a.score);
+    quotesWithScores.forEach((q, i) => q.rank = i + 1);
+    
+    return quotesWithScores;
   }
 }
 

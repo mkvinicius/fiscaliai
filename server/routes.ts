@@ -982,6 +982,78 @@ export async function registerRoutes(
     }
   });
 
+  // ===== SMART FEATURES =====
+  
+  // Get low stock alerts for buyer
+  app.get("/api/buyer/alerts/low-stock", requireAuth, async (req, res) => {
+    try {
+      const user = req.user!;
+      if (!user.currentOrgId) {
+        return res.status(400).json({ message: "Nenhuma organização selecionada" });
+      }
+
+      const org = await storage.getOrg(user.currentOrgId);
+      if (org?.type !== 'buyer') {
+        return res.status(403).json({ message: "Apenas compradores têm acesso" });
+      }
+
+      const lowStockProducts = await storage.getLowStockProducts(user.currentOrgId);
+      res.json(lowStockProducts);
+    } catch (error) {
+      console.error("Get low stock alerts error:", error);
+      res.status(500).json({ message: "Erro ao buscar alertas de estoque" });
+    }
+  });
+
+  // Get suggested suppliers for buyer
+  app.get("/api/buyer/suggested-suppliers", requireAuth, async (req, res) => {
+    try {
+      const user = req.user!;
+      if (!user.currentOrgId) {
+        return res.status(400).json({ message: "Nenhuma organização selecionada" });
+      }
+
+      const org = await storage.getOrg(user.currentOrgId);
+      if (org?.type !== 'buyer') {
+        return res.status(403).json({ message: "Apenas compradores têm acesso" });
+      }
+
+      const suppliers = await storage.getSuggestedSuppliers(user.currentOrgId);
+      res.json(suppliers);
+    } catch (error) {
+      console.error("Get suggested suppliers error:", error);
+      res.status(500).json({ message: "Erro ao buscar fornecedores sugeridos" });
+    }
+  });
+
+  // Get quotes comparison for an RFQ
+  app.get("/api/rfqs/:rfqId/comparison", requireAuth, async (req, res) => {
+    try {
+      const user = req.user!;
+      const { rfqId } = req.params;
+      
+      if (!user.currentOrgId) {
+        return res.status(400).json({ message: "Nenhuma organização selecionada" });
+      }
+
+      const rfq = await storage.getRfq(rfqId);
+      if (!rfq || rfq.orgId !== user.currentOrgId) {
+        return res.status(404).json({ message: "Cotação não encontrada" });
+      }
+
+      const comparison = await storage.getQuotesWithScoring(rfqId);
+      res.json({
+        rfq,
+        quotes: comparison,
+        bestQuote: comparison.find(q => q.rank === 1) || null,
+        totalQuotes: comparison.length,
+      });
+    } catch (error) {
+      console.error("Get quotes comparison error:", error);
+      res.status(500).json({ message: "Erro ao comparar cotações" });
+    }
+  });
+
   // ===== BUYER ORDERS =====
   
   // Get buyer's orders

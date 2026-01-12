@@ -1,11 +1,12 @@
 import { KPICard } from "@/components/ui/kpi-card";
-import { DollarSign, FileText, Package, ShoppingCart, TrendingUp, Plus, ArrowRight } from "lucide-react";
+import { DollarSign, FileText, Package, ShoppingCart, TrendingUp, Plus, ArrowRight, AlertTriangle, Building2, Sparkles, Star } from "lucide-react";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Link } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
+import { Badge } from "@/components/ui/badge";
 
 const CHART_DATA = [
   { name: "Jan", spend: 4000 },
@@ -33,7 +34,15 @@ export default function BuyerDashboard() {
     queryFn: () => api.getOrders(),
   });
 
-  const lowStockCount = products.filter((p: any) => p.currentQty <= p.minQty).length;
+  const { data: lowStockProducts = [] } = useQuery<any[]>({
+    queryKey: ['/api/buyer/alerts/low-stock'],
+  });
+
+  const { data: suggestedSuppliers = [] } = useQuery<any[]>({
+    queryKey: ['/api/buyer/suggested-suppliers'],
+  });
+
+  const lowStockCount = lowStockProducts.length || products.filter((p: any) => p.currentQty <= p.minQty).length;
   const openRFQsCount = rfqs.filter((r: any) => r.status === 'open').length;
   const pendingOrdersCount = orders.filter((o: any) => o.status === 'pending').length;
 
@@ -252,6 +261,114 @@ export default function BuyerDashboard() {
             )}
           </CardContent>
         </Card>
+      </div>
+
+      {/* Alertas de Estoque e Fornecedores Sugeridos */}
+      <div className="grid gap-4 sm:gap-6 lg:grid-cols-2">
+        {/* Alertas de Estoque Baixo */}
+        {lowStockProducts.length > 0 && (
+          <Card className="premium-shadow-md border-amber-500/30">
+            <CardHeader className="pb-3 px-4 sm:px-6">
+              <div className="flex items-center gap-2">
+                <div className="h-8 w-8 rounded-lg bg-amber-500/10 flex items-center justify-center text-amber-500">
+                  <AlertTriangle className="h-4 w-4" />
+                </div>
+                <div>
+                  <CardTitle className="text-base font-semibold flex items-center gap-2">
+                    Alertas de Estoque
+                    <Badge variant="secondary" className="bg-amber-100 text-amber-700 text-[10px]">
+                      {lowStockProducts.length}
+                    </Badge>
+                  </CardTitle>
+                  <CardDescription className="text-xs">
+                    Produtos abaixo do nível mínimo
+                  </CardDescription>
+                </div>
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-2 px-4 sm:px-6">
+              {lowStockProducts.slice(0, 4).map((product: any) => (
+                <div 
+                  key={product.id} 
+                  className="flex items-center gap-3 p-3 rounded-lg bg-amber-50 dark:bg-amber-900/10 border border-amber-200/50 dark:border-amber-800/30"
+                >
+                  <div className="h-9 w-9 rounded-lg bg-amber-500/20 flex items-center justify-center text-amber-600 shrink-0">
+                    <Package className="h-4 w-4" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium truncate">{product.name}</p>
+                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                      <span>Atual: <span className="text-amber-600 font-medium">{product.currentQty}</span></span>
+                      <span>•</span>
+                      <span>Mín: {product.minQty}</span>
+                    </div>
+                  </div>
+                  <Link href="/app/buyer/rfqs/new">
+                    <Button size="sm" variant="ghost" className="h-7 px-2 text-xs">
+                      Cotar
+                    </Button>
+                  </Link>
+                </div>
+              ))}
+              {lowStockProducts.length > 4 && (
+                <Link href="/app/buyer/products" className="block">
+                  <Button variant="ghost" className="w-full gap-2 text-amber-600" size="sm">
+                    Ver todos ({lowStockProducts.length}) <ArrowRight className="h-3 w-3" />
+                  </Button>
+                </Link>
+              )}
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Fornecedores Sugeridos */}
+        {suggestedSuppliers.length > 0 && (
+          <Card className="premium-shadow-md border-violet-500/20">
+            <CardHeader className="pb-3 px-4 sm:px-6">
+              <div className="flex items-center gap-2">
+                <div className="h-8 w-8 rounded-lg bg-violet-500/10 flex items-center justify-center text-violet-500">
+                  <Sparkles className="h-4 w-4" />
+                </div>
+                <div>
+                  <CardTitle className="text-base font-semibold flex items-center gap-2">
+                    Fornecedores Sugeridos
+                    <Badge variant="secondary" className="bg-violet-100 text-violet-700 text-[10px]">
+                      IA
+                    </Badge>
+                  </CardTitle>
+                  <CardDescription className="text-xs">
+                    Baseado no seu histórico de compras
+                  </CardDescription>
+                </div>
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-2 px-4 sm:px-6">
+              {suggestedSuppliers.slice(0, 3).map((supplier: any, index: number) => (
+                <div 
+                  key={supplier.org.id} 
+                  className="flex items-center gap-3 p-3 rounded-lg bg-muted/30 border hover:bg-muted/50 transition-colors"
+                >
+                  <div className="h-9 w-9 rounded-lg bg-violet-500/10 flex items-center justify-center text-violet-600 font-semibold text-sm shrink-0">
+                    {index === 0 ? <Star className="h-4 w-4 fill-current" /> : (index + 1)}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium truncate">{supplier.org.name}</p>
+                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                      <span>{supplier.orderCount} pedidos</span>
+                      <span>•</span>
+                      <span>R$ {supplier.totalValue.toLocaleString('pt-BR', { minimumFractionDigits: 0 })}</span>
+                    </div>
+                  </div>
+                  <Link href="/app/buyer/rfqs/new">
+                    <Button size="sm" variant="secondary" className="h-7 px-2 text-xs rounded-lg">
+                      Convidar
+                    </Button>
+                  </Link>
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+        )}
       </div>
     </div>
   );
