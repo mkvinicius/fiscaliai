@@ -1,54 +1,68 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { KPICard } from "@/components/ui/kpi-card";
-import { DollarSign, TrendingUp, Package, ShoppingCart, BarChart3, PieChart, ArrowRight } from "lucide-react";
+import { DollarSign, TrendingUp, Package, ShoppingCart, BarChart3, PieChart, ArrowRight, Loader2, AlertCircle } from "lucide-react";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis, Bar, BarChart, Cell, Pie, PieChart as RechartsPieChart } from "recharts";
 import { Button } from "@/components/ui/button";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
-
-const SPEND_DATA = [
-  { name: "Jan", value: 4200 },
-  { name: "Fev", value: 3800 },
-  { name: "Mar", value: 5100 },
-  { name: "Abr", value: 4600 },
-  { name: "Mai", value: 5800 },
-  { name: "Jun", value: 4900 },
-  { name: "Jul", value: 6200 },
-];
-
-const CATEGORY_DATA = [
-  { name: "Matéria Prima", value: 45, color: "hsl(var(--primary))" },
-  { name: "Embalagens", value: 25, color: "hsl(221 83% 53%)" },
-  { name: "Equipamentos", value: 20, color: "hsl(142 76% 36%)" },
-  { name: "Outros", value: 10, color: "hsl(38 92% 50%)" },
-];
-
-const SUPPLIER_DATA = [
-  { name: "Fornecedor A", value: 12500 },
-  { name: "Fornecedor B", value: 9800 },
-  { name: "Fornecedor C", value: 7200 },
-  { name: "Fornecedor D", value: 5400 },
-  { name: "Fornecedor E", value: 3100 },
-];
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 
 export default function AnalyticsPage() {
-  const { data: products = [] } = useQuery({
-    queryKey: ['products'],
-    queryFn: () => api.getProducts(),
+  const { data: analytics, isLoading, error } = useQuery({
+    queryKey: ['/api/buyer/analytics'],
   });
 
-  const { data: rfqs = [] } = useQuery({
-    queryKey: ['rfqs'],
-    queryFn: () => api.getRfqs(),
-  });
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center py-20">
+        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
 
-  const { data: orders = [] } = useQuery({
-    queryKey: ['orders'],
-    queryFn: () => api.getOrders(),
-  });
+  if (error) {
+    return (
+      <div className="space-y-6">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-bold font-display tracking-tight">Análises</h1>
+        </div>
+        <Alert variant="destructive">
+          <AlertCircle className="h-4 w-4" />
+          <AlertTitle>Erro</AlertTitle>
+          <AlertDescription>
+            Não foi possível carregar as análises. Tente novamente mais tarde.
+          </AlertDescription>
+        </Alert>
+      </div>
+    );
+  }
 
-  const totalSpend = SPEND_DATA.reduce((acc, item) => acc + item.value, 0);
-  const avgSpend = Math.round(totalSpend / SPEND_DATA.length);
+  const data = analytics as any || {
+    totalSpend: 0,
+    monthlySpend: [],
+    categorySpend: [],
+    supplierSpend: [],
+    orderCount: 0,
+    rfqCount: 0,
+    productCount: 0
+  };
+
+  const totalSpend = data.totalSpend || 0;
+  const avgSpend = data.monthlySpend?.length > 0 
+    ? Math.round(totalSpend / data.monthlySpend.length) 
+    : 0;
+  
+  const SPEND_DATA = data.monthlySpend?.length > 0 ? data.monthlySpend : [
+    { name: "Jan", value: 0 },
+    { name: "Fev", value: 0 },
+    { name: "Mar", value: 0 },
+  ];
+
+  const CATEGORY_DATA = data.categorySpend?.length > 0 ? data.categorySpend : [
+    { name: "Sem dados", value: 100, color: "hsl(var(--muted))" },
+  ];
+
+  const SUPPLIER_DATA = data.supplierSpend?.length > 0 ? data.supplierSpend : [];
 
   return (
     <div className="space-y-6 sm:space-y-8">
@@ -80,7 +94,7 @@ export default function AnalyticsPage() {
         />
         <KPICard 
           title="Produtos" 
-          value={products.length}
+          value={data.productCount}
           icon={Package}
           description="Cadastrados"
           iconClassName="bg-violet-500/10 text-violet-500"
@@ -88,7 +102,7 @@ export default function AnalyticsPage() {
         />
         <KPICard 
           title="Cotações" 
-          value={rfqs.length}
+          value={data.rfqCount}
           icon={ShoppingCart}
           description="Realizadas"
           iconClassName="bg-amber-500/10 text-amber-500"
@@ -185,7 +199,7 @@ export default function AnalyticsPage() {
                       paddingAngle={2}
                       dataKey="value"
                     >
-                      {CATEGORY_DATA.map((entry, index) => (
+                      {CATEGORY_DATA.map((entry: any, index: number) => (
                         <Cell key={`cell-${index}`} fill={entry.color} />
                       ))}
                     </Pie>
@@ -203,7 +217,7 @@ export default function AnalyticsPage() {
                 </ResponsiveContainer>
               </div>
               <div className="flex-1 space-y-2">
-                {CATEGORY_DATA.map((item, index) => (
+                {CATEGORY_DATA.map((item: any, index: number) => (
                   <div key={index} className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
                       <div className="w-3 h-3 rounded-full" style={{ backgroundColor: item.color }} />

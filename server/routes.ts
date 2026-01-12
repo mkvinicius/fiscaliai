@@ -340,11 +340,21 @@ export async function registerRoutes(
       return res.status(404).json({ message: "RFQ não encontrada" });
     }
 
-    // Get items and invites
+    // Get items and invites with supplier names
     const items = await storage.getRfqItems(id);
     const invites = await storage.getRfqInvites(id);
+    
+    const invitesWithSuppliers = await Promise.all(
+      invites.map(async (invite) => {
+        const supplier = await storage.getOrg(invite.supplierOrgId);
+        return {
+          ...invite,
+          supplier: supplier ? { id: supplier.id, name: supplier.name } : null
+        };
+      })
+    );
 
-    res.json({ ...rfq, items, invites });
+    res.json({ ...rfq, items, invites: invitesWithSuppliers });
   });
 
   app.post("/api/rfqs", requireAuth, async (req, res) => {
@@ -407,15 +417,20 @@ export async function registerRoutes(
     const { rfqId } = req.params;
     const quotes = await storage.getQuotesByRfq(rfqId);
     
-    // Get items for each quote
-    const quotesWithItems = await Promise.all(
+    // Get items and supplier info for each quote
+    const quotesWithDetails = await Promise.all(
       quotes.map(async (quote) => {
         const items = await storage.getQuoteItems(quote.id);
-        return { ...quote, items };
+        const supplier = await storage.getOrg(quote.supplierOrgId);
+        return { 
+          ...quote, 
+          items,
+          supplier: supplier ? { id: supplier.id, name: supplier.name } : null
+        };
       })
     );
 
-    res.json(quotesWithItems);
+    res.json(quotesWithDetails);
   });
 
   app.post("/api/quotes", requireAuth, async (req, res) => {
@@ -979,6 +994,96 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Get credit transaction error:", error);
       res.status(500).json({ message: "Erro ao buscar transação" });
+    }
+  });
+
+  // ===== STOCK MOVEMENTS =====
+  
+  // Get movements for buyer
+  app.get("/api/movements", requireAuth, async (req, res) => {
+    try {
+      const user = req.user!;
+      if (!user.currentOrgId) {
+        return res.status(400).json({ message: "Nenhuma organização selecionada" });
+      }
+
+      const movements = await storage.getStockMovementsByOrg(user.currentOrgId);
+      res.json(movements);
+    } catch (error) {
+      console.error("Get movements error:", error);
+      res.status(500).json({ message: "Erro ao buscar movimentações" });
+    }
+  });
+
+  // Create stock movement
+  app.post("/api/movements", requireAuth, async (req, res) => {
+    try {
+      const user = req.user!;
+      if (!user.currentOrgId) {
+        return res.status(400).json({ message: "Nenhuma organização selecionada" });
+      }
+
+      const { productId, type, quantity, reason } = req.body;
+
+      // Verify product belongs to org
+      const product = await storage.getProduct(productId);
+      if (!product || product.orgId !== user.currentOrgId) {
+        return res.status(404).json({ message: "Produto não encontrado" });
+      }
+
+      const movement = await storage.createStockMovement({
+        productId,
+        type,
+        quantity,
+        notes: reason,
+      });
+
+      // Update product quantity
+      const newQty = type === 'in' 
+        ? (product.currentQty || 0) + quantity
+        : (product.currentQty || 0) - quantity;
+      await storage.updateProductQuantity(productId, newQty);
+
+      res.json(movement);
+    } catch (error) {
+      console.error("Create movement error:", error);
+      res.status(500).json({ message: "Erro ao criar movimentação" });
+    }
+  });
+
+  // ===== ANALYTICS =====
+  
+  // Get buyer analytics dashboard
+  app.get("/api/buyer/analytics", requireAuth, async (req, res) => {
+    try {
+      const user = req.user!;
+      if (!user.currentOrgId) {
+        return res.status(400).json({ message: "Nenhuma organização selecionada" });
+      }
+
+      const org = await storage.getOrg(user.currentOrgId);
+      if (org?.type !== 'buyer') {
+        return res.status(403).json({ message: "Apenas compradores têm acesso" });
+      }
+
+      const analytics = await storage.getBuyerAnalytics(user.currentOrgId);
+      res.json(analytics);
+    } catch (error) {
+      console.error("Get analytics error:", error);
+      res.status(500).json({ message: "Erro ao buscar análises" });
+    }
+  });
+
+  // ===== SUPPLIERS LIST =====
+  
+  // Get all suppliers for buyer to invite to RFQs
+  app.get("/api/suppliers", requireAuth, async (req, res) => {
+    try {
+      const suppliers = await storage.getAllSuppliers();
+      res.json(suppliers);
+    } catch (error) {
+      console.error("Get suppliers error:", error);
+      res.status(500).json({ message: "Erro ao buscar fornecedores" });
     }
   });
 

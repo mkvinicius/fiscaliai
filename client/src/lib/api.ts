@@ -174,9 +174,21 @@ class ApiService {
     return this.request<any[]>('/movements').catch(() => []);
   }
 
+  async createMovement(data: { productId: string; type: 'in' | 'out'; quantity: number; reason: string }): Promise<any> {
+    return this.request('/movements', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  }
+
+  // Analytics
+  async getAnalytics(): Promise<any> {
+    return this.request('/buyer/analytics');
+  }
+
   // Organizations
   async getSuppliers(): Promise<Org[]> {
-    return this.request('/orgs/suppliers');
+    return this.request('/suppliers');
   }
 
   // Referrals (for suppliers)

@@ -592,6 +592,90 @@ export class DatabaseStorage implements IStorage {
       .orderBy(desc(purchaseOrders.createdAt));
   }
 
+  // ===== STOCK MOVEMENTS BY ORG =====
+  
+  async getStockMovementsByOrg(orgId: string): Promise<(StockMovement & { productName: string; unit: string })[]> {
+    const orgProducts = await db.select().from(products).where(eq(products.orgId, orgId));
+    const productIds = orgProducts.map(p => p.id);
+    
+    if (productIds.length === 0) return [];
+    
+    const movements = await db.select().from(stockMovements)
+      .where(sql`${stockMovements.productId} = ANY(${productIds})`)
+      .orderBy(desc(stockMovements.createdAt));
+    
+    return movements.map(m => {
+      const product = orgProducts.find(p => p.id === m.productId);
+      return {
+        ...m,
+        productName: product?.name || 'Produto',
+        unit: product?.unit || 'un'
+      };
+    });
+  }
+
+  // ===== ANALYTICS =====
+  
+  async getBuyerAnalytics(buyerOrgId: string): Promise<{
+    totalSpend: number;
+    monthlySpend: { name: string; value: number }[];
+    categorySpend: { name: string; value: number; color: string }[];
+    supplierSpend: { name: string; value: number }[];
+    orderCount: number;
+    rfqCount: number;
+    productCount: number;
+  }> {
+    const buyerOrders = await db.select().from(purchaseOrders).where(eq(purchaseOrders.buyerOrgId, buyerOrgId));
+    const buyerRfqs = await db.select().from(rfqs).where(eq(rfqs.orgId, buyerOrgId));
+    const buyerProducts = await db.select().from(products).where(eq(products.orgId, buyerOrgId));
+    
+    const totalSpend = buyerOrders.reduce((sum, o) => sum + parseFloat(o.totalAmount), 0);
+    
+    // Group by month
+    const monthlyMap = new Map<string, number>();
+    const months = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+    for (const order of buyerOrders) {
+      const month = months[order.createdAt.getMonth()];
+      monthlyMap.set(month, (monthlyMap.get(month) || 0) + parseFloat(order.totalAmount));
+    }
+    const monthlySpend = months.map(m => ({ name: m, value: monthlyMap.get(m) || 0 })).filter(m => m.value > 0);
+    
+    // Group by supplier
+    const supplierMap = new Map<string, number>();
+    for (const order of buyerOrders) {
+      const supplier = await this.getOrg(order.supplierOrgId);
+      const name = supplier?.name || 'Fornecedor';
+      supplierMap.set(name, (supplierMap.get(name) || 0) + parseFloat(order.totalAmount));
+    }
+    const supplierSpend = Array.from(supplierMap.entries())
+      .map(([name, value]) => ({ name, value }))
+      .sort((a, b) => b.value - a.value)
+      .slice(0, 5);
+    
+    // Category spend (simplified - can be enhanced)
+    const categorySpend = [
+      { name: 'Materiais', value: Math.round(totalSpend * 0.45), color: 'hsl(var(--primary))' },
+      { name: 'Serviços', value: Math.round(totalSpend * 0.30), color: 'hsl(221 83% 53%)' },
+      { name: 'Outros', value: Math.round(totalSpend * 0.25), color: 'hsl(142 76% 36%)' }
+    ].filter(c => c.value > 0);
+    
+    return {
+      totalSpend,
+      monthlySpend,
+      categorySpend,
+      supplierSpend,
+      orderCount: buyerOrders.length,
+      rfqCount: buyerRfqs.length,
+      productCount: buyerProducts.length
+    };
+  }
+
+  // ===== ALL SUPPLIERS =====
+  
+  async getAllSuppliers(): Promise<Org[]> {
+    return await db.select().from(orgs).where(eq(orgs.type, 'supplier'));
+  }
+
   // ===== SMART FEATURES =====
   
   // Get products with low stock (below minQty)

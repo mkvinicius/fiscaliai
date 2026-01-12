@@ -1,79 +1,94 @@
-import { useState } from "react";
 import { useRoute, useLocation } from "wouter";
-import { useApp } from "@/lib/store";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { api } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
-import { ArrowLeft, CheckCircle2, ShoppingCart, Trophy, Truck, AlertCircle, Clock, FileCheck, Printer, Download } from "lucide-react";
+import { ArrowLeft, Trophy, Truck, AlertCircle, Clock, Loader2, CheckCircle2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
-import { OrderItem, Quote } from "@/lib/types";
 import { Progress } from "@/components/ui/progress";
-import { Separator } from "@/components/ui/separator";
 
 export default function BuyerRFQDetail() {
   const [match, params] = useRoute("/app/buyer/rfqs/:id");
   const [_, setLocation] = useLocation();
-  const { rfqs, quotes, orgs, products, createOrder, updateOrderStatus, currentUser, rfqInvites } = useApp();
   const { toast } = useToast();
+  const queryClient = useQueryClient();
   
   const rfqId = params?.id;
-  const rfq = rfqs.find(r => r.id === rfqId);
-  const receivedQuotes = quotes.filter(q => q.rfqId === rfqId);
-  const invites = rfqInvites.filter(i => i.rfqId === rfqId);
 
-  if (!rfq) return <div>RFQ Não Encontrada</div>;
+  const { data: rfqData, isLoading: rfqLoading } = useQuery({
+    queryKey: ['/api/rfqs', rfqId],
+    enabled: !!rfqId,
+  });
 
-  const getSupplierName = (orgId: string) => orgs.find(o => o.id === orgId)?.name || "Fornecedor Desconhecido";
-  const getProductName = (productId: string) => products.find(p => p.id === productId)?.name || "Produto Desconhecido";
+  const { data: quotesData = [] } = useQuery({
+    queryKey: ['/api/quotes/rfq', rfqId],
+    enabled: !!rfqId,
+  });
 
-  const handleAward = (quoteId: string) => {
-    const quote = receivedQuotes.find(q => q.id === quoteId);
-    if (!quote) return;
+  const { data: products = [] } = useQuery({
+    queryKey: ['/api/products'],
+  });
 
-    // Map QuoteItems to OrderItems (Recommendation 2)
-    const orderItems: OrderItem[] = quote.items.map(qi => {
-      const rfqItem = rfq.items.find(ri => ri.id === qi.rfqItemId);
-      if (!rfqItem) return null; // Should not happen
+  const rfq = rfqData as any;
+  const receivedQuotes = quotesData as any[];
+  const invites = rfq?.invites || [];
 
-      const product = products.find(p => p.id === rfqItem.productId);
+  const createOrderMutation = useMutation({
+    mutationFn: (data: any) => api.createOrder(data),
+    onSuccess: (order: any) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/orders'] });
+      toast({ title: "Pedido Criado", description: "Pedido enviado ao fornecedor" });
+      setLocation(`/app/buyer/orders/${order.id}`);
+    },
+    onError: () => {
+      toast({ title: "Erro", description: "Não foi possível criar o pedido", variant: "destructive" });
+    }
+  });
+
+  if (rfqLoading) {
+    return (
+      <div className="flex items-center justify-center py-20">
+        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
+
+  if (!rfq) return <div className="text-center py-20">RFQ Não Encontrada</div>;
+
+  const getSupplierName = (quote: any) => quote?.supplier?.name || "Fornecedor";
+  const getProductName = (productId: string) => (products as any[]).find((p: any) => p.id === productId)?.name || "Produto";
+
+  const handleAward = (quote: any) => {
+    const orderItems = quote.items?.map((qi: any) => {
+      const rfqItem = rfq.items?.find((ri: any) => ri.id === qi.rfqItemId);
+      const product = (products as any[]).find((p: any) => p.id === rfqItem?.productId);
       return {
-        productId: rfqItem.productId,
-        productName: product?.name || "Unknown Product",
-        quantity: rfqItem.quantity,
-        unitPrice: qi.price,
-        unit: rfqItem.unit,
-        total: qi.price * rfqItem.quantity
+        productId: rfqItem?.productId,
+        productName: product?.name || "Produto",
+        quantity: rfqItem?.quantity || 1,
+        unitPrice: parseFloat(qi.price),
+        unit: rfqItem?.unit || 'un',
+        total: parseFloat(qi.price) * (rfqItem?.quantity || 1)
       };
-    }).filter(i => i !== null) as OrderItem[];
+    }) || [];
 
-    const newOrderId = `po-${Date.now()}`;
-
-    createOrder({
-      id: newOrderId,
-      buyerOrgId: currentUser!.currentOrgId,
+    createOrderMutation.mutate({
       supplierOrgId: quote.supplierOrgId,
       rfqId: rfq.id,
       quoteId: quote.id,
-      status: 'pending',
       items: orderItems,
-      totalAmount: quote.totalAmount,
-      createdAt: new Date().toISOString(),
-      history: [{ status: 'pending', date: new Date().toISOString(), userId: currentUser!.id }]
+      totalAmount: parseFloat(quote.totalAmount),
     });
-
-    toast({ title: "Pedido Criado", description: `Pedido enviado para ${getSupplierName(quote.supplierOrgId)}` });
-    setLocation(`/app/buyer/orders/${newOrderId}`);
   };
 
-  // Helper to calculate score (simple mock logic for UI demo)
-  const calculateScore = (quote: Quote) => {
-    // In a real app, this would weigh price, lead time, and supplier rating
-    // Here we just inverse price rank for demo
-    const allPrices = receivedQuotes.map(q => q.totalAmount);
+  const calculateScore = (quote: any) => {
+    const allPrices = receivedQuotes.map((q: any) => parseFloat(q.totalAmount));
     const minPrice = Math.min(...allPrices);
-    const priceScore = (minPrice / quote.totalAmount) * 100;
+    const price = parseFloat(quote.totalAmount);
+    const priceScore = (minPrice / price) * 100;
     return Math.round(priceScore);
   };
 
@@ -128,7 +143,7 @@ export default function BuyerRFQDetail() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {rfq.items.map((item, i) => (
+                  {(rfq.items || []).map((item: any, i: number) => (
                     <TableRow key={i}>
                       <TableCell className="font-medium">{getProductName(item.productId)}</TableCell>
                       <TableCell>{item.quantity} {item.unit}</TableCell>
@@ -146,13 +161,13 @@ export default function BuyerRFQDetail() {
             </CardHeader>
             <CardContent>
                <div className="flex gap-2 flex-wrap mb-4">
-                 {invites.map(invite => (
+                 {invites.map((invite: any) => (
                    <div key={invite.id} className="flex items-center gap-2 border px-3 py-1 rounded-full text-sm bg-background">
                      <div className={`w-2 h-2 rounded-full ${
                        invite.status === 'quoted' ? 'bg-green-500' : 
                        invite.status === 'viewed' ? 'bg-blue-500' : 'bg-slate-300'
                      }`} />
-                     <span className="font-medium">{getSupplierName(invite.supplierOrgId)}</span>
+                     <span className="font-medium">{invite.supplier?.name || 'Fornecedor'}</span>
                      <span className="text-muted-foreground text-xs uppercase ml-1">
                         {invite.status === 'pending' ? 'Pendente' : 
                          invite.status === 'viewed' ? 'Visualizou' : 
@@ -178,30 +193,30 @@ export default function BuyerRFQDetail() {
              </div>
            ) : (
              <div className="grid md:grid-cols-2 gap-4">
-               {receivedQuotes.map(quote => (
+               {receivedQuotes.map((quote: any) => (
                  <Card key={quote.id} className="hover:shadow-md transition-shadow cursor-pointer border-l-4 border-l-transparent hover:border-l-primary">
                    <CardHeader className="flex flex-row items-center justify-between pb-2">
-                     <CardTitle className="text-lg">{getSupplierName(quote.supplierOrgId)}</CardTitle>
+                     <CardTitle className="text-lg">{getSupplierName(quote)}</CardTitle>
                      <div className="text-xl font-bold font-mono">
-                       {quote.totalAmount.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+                       {parseFloat(quote.totalAmount).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
                      </div>
                    </CardHeader>
                    <CardContent>
                      <div className="space-y-3 mb-6">
                        <div className="flex justify-between text-sm py-1 border-b border-dashed">
                          <span className="text-muted-foreground">Itens Cotados</span>
-                         <span className="font-medium">{quote.items.length}/{rfq.items.length}</span>
+                         <span className="font-medium">{quote.items?.length || 0}/{rfq.items?.length || 0}</span>
                        </div>
                        <div className="flex justify-between text-sm py-1 border-b border-dashed">
                          <span className="text-muted-foreground">Enviado em</span>
-                         <span className="font-medium">{new Date(quote.submittedAt || "").toLocaleDateString('pt-BR')}</span>
+                         <span className="font-medium">{quote.submittedAt ? new Date(quote.submittedAt).toLocaleDateString('pt-BR') : '-'}</span>
                        </div>
                        <div className="flex justify-between text-sm py-1 border-b border-dashed">
                          <span className="text-muted-foreground">Frete</span>
-                         <span className="font-medium text-green-600">Grátis</span>
+                         <span className="font-medium text-green-600">{quote.freightCost ? `R$ ${parseFloat(quote.freightCost).toFixed(2)}` : 'Grátis'}</span>
                        </div>
                      </div>
-                     <Button className="w-full gap-2" onClick={() => handleAward(quote.id)}>
+                     <Button className="w-full gap-2" onClick={() => handleAward(quote)} disabled={createOrderMutation.isPending}>
                        <Trophy className="h-4 w-4" /> Premiar Pedido
                      </Button>
                    </CardContent>
@@ -226,7 +241,7 @@ export default function BuyerRFQDetail() {
           <div className="space-y-6">
             {/* Cards de Resumo - AI Insights */}
             <div className="grid md:grid-cols-3 gap-4">
-              {receivedQuotes.map(quote => {
+              {receivedQuotes.map((quote: any) => {
                 const score = calculateScore(quote);
                 const isBestPrice = score === 100;
                 
@@ -239,11 +254,11 @@ export default function BuyerRFQDetail() {
                     )}
                     <CardHeader className="pb-2">
                       <div className="flex justify-between items-start">
-                        <CardTitle className="text-base">{getSupplierName(quote.supplierOrgId)}</CardTitle>
+                        <CardTitle className="text-base">{getSupplierName(quote)}</CardTitle>
                         {isBestPrice ? <Trophy className="h-4 w-4 text-green-500" /> : <Truck className="h-4 w-4 text-muted-foreground" />}
                       </div>
                       <div className="text-2xl font-bold font-mono">
-                         {quote.totalAmount.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+                         {parseFloat(quote.totalAmount).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
                       </div>
                     </CardHeader>
                     <CardContent className="pb-2">
@@ -256,7 +271,7 @@ export default function BuyerRFQDetail() {
                       </div>
                     </CardContent>
                     <CardFooter className="pt-2">
-                       <Button size="sm" className={`w-full ${isBestPrice ? 'bg-green-600 hover:bg-green-700' : ''}`} onClick={() => handleAward(quote.id)}>
+                       <Button size="sm" className={`w-full ${isBestPrice ? 'bg-green-600 hover:bg-green-700' : ''}`} onClick={() => handleAward(quote)} disabled={createOrderMutation.isPending}>
                          {isBestPrice ? 'Escolher Vencedor' : 'Selecionar'}
                        </Button>
                     </CardFooter>
@@ -275,13 +290,13 @@ export default function BuyerRFQDetail() {
                   <TableHeader>
                     <TableRow>
                       <TableHead className="w-[300px]">Item</TableHead>
-                      {receivedQuotes.map(q => (
-                        <TableHead key={q.id}>{getSupplierName(q.supplierOrgId)}</TableHead>
+                      {receivedQuotes.map((q: any) => (
+                        <TableHead key={q.id}>{getSupplierName(q)}</TableHead>
                       ))}
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {rfq.items.map(item => (
+                    {(rfq.items || []).map((item: any) => (
                       <TableRow key={item.id}>
                         <TableCell className="font-medium">
                           <div className="flex items-center gap-2">
@@ -294,15 +309,14 @@ export default function BuyerRFQDetail() {
                             </div>
                           </div>
                         </TableCell>
-                        {receivedQuotes.map(quote => {
-                          const quoteItem = quote.items.find(qi => qi.rfqItemId === item.id);
-                          const price = quoteItem?.price || 0;
+                        {receivedQuotes.map((quote: any) => {
+                          const quoteItem = quote.items?.find((qi: any) => qi.rfqItemId === item.id);
+                          const price = parseFloat(quoteItem?.price || '0');
                           const total = price * item.quantity;
                           
-                          // Find lowest price for this item to highlight
-                          const lowestPrice = Math.min(...receivedQuotes.map(q => {
-                             const qi = q.items.find(i => i.rfqItemId === item.id);
-                             return (qi?.price || 0) * item.quantity;
+                          const lowestPrice = Math.min(...receivedQuotes.map((q: any) => {
+                             const qi = q.items?.find((i: any) => i.rfqItemId === item.id);
+                             return parseFloat(qi?.price || '0') * item.quantity;
                           }));
                           const isCheapest = total === lowestPrice && total > 0;
 
@@ -322,11 +336,11 @@ export default function BuyerRFQDetail() {
                     ))}
                     <TableRow className="font-bold bg-muted/30 border-t-2 border-border">
                       <TableCell>TOTAL DA COTAÇÃO</TableCell>
-                      {receivedQuotes.map(q => {
-                         const isLowestTotal = q.totalAmount === Math.min(...receivedQuotes.map(x => x.totalAmount));
+                      {receivedQuotes.map((q: any) => {
+                         const isLowestTotal = parseFloat(q.totalAmount) === Math.min(...receivedQuotes.map((x: any) => parseFloat(x.totalAmount)));
                          return (
                           <TableCell key={q.id} className={`text-lg ${isLowestTotal ? 'text-green-700 bg-green-50/50' : ''}`}>
-                            {q.totalAmount.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+                            {parseFloat(q.totalAmount).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
                           </TableCell>
                          )
                       })}
