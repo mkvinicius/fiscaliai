@@ -86,6 +86,7 @@ export interface IStorage {
   getQuotesByRfq(rfqId: string): Promise<Quote[]>;
   getQuotesBySupplier(supplierOrgId: string): Promise<Quote[]>;
   createQuote(quote: InsertQuote): Promise<Quote>;
+  createQuoteWithItems(quote: InsertQuote, items: Array<{ rfqItemId: string; price: number; quantity?: number; leadTime?: string; notes?: string }>): Promise<Quote>;
   updateQuoteStatus(id: string, status: string, submittedAt?: Date): Promise<void>;
   
   // Quote Items
@@ -368,6 +369,27 @@ export class DatabaseStorage implements IStorage {
   async createQuote(quote: InsertQuote): Promise<Quote> {
     const [newQuote] = await db.insert(quotes).values(quote).returning();
     return newQuote;
+  }
+
+  async createQuoteWithItems(
+    quote: InsertQuote, 
+    items: Array<{ rfqItemId: string; price: number; quantity?: number; leadTime?: string; notes?: string }>
+  ): Promise<Quote> {
+    return await db.transaction(async (tx) => {
+      const [newQuote] = await tx.insert(quotes).values(quote).returning();
+      
+      for (const item of items) {
+        await tx.insert(quoteItems).values({
+          quoteId: newQuote.id,
+          rfqItemId: item.rfqItemId,
+          price: item.price.toString(),
+          leadTime: item.leadTime,
+          notes: item.notes,
+        });
+      }
+      
+      return newQuote;
+    });
   }
 
   async updateQuoteStatus(id: string, status: string, submittedAt?: Date): Promise<void> {

@@ -1,0 +1,59 @@
+FAÇA APENAS 2 CORREÇÕES P0 (NÃO FAÇA AUDITORIA, NÃO REFAÇA ARQUITETURA, NÃO MUDE OUTRAS ROTAS).
+Objetivo: correção pequena, com diff mínimo e sem refactor amplo.
+
+CORREÇÃO #1 — Evitar vazamento de concorrentes no GET /api/rfqs/:id (supplier)
+Problema atual:
+- Se orgType === 'supplier', após validar invite, o handler retorna:
+  - invites = await storage.getRfqInvites(id)
+  - invitesWithSuppliers (inclui nomes/ids de outros suppliers convidados)
+Isso vaza concorrentes e não é desejado no MVP.
+
+Requisito:
+- Se req.currentOrg.type === 'supplier':
+  1) Validar invite via storage.getValidSupplierInvite(rfqId, supplierOrgId)
+  2) Buscar RFQ e items (OK)
+  3) NÃO retornar a lista de invites nem invitesWithSuppliers
+  4) Retornar apenas:
+     - rfq (campos atuais)
+     - items
+     - myInviteStatus: invite.status (opcional)
+- Se req.currentOrg.type === 'buyer':
+  - manter comportamento atual (pode retornar invitesWithSuppliers)
+
+Implementação:
+- Alterar somente o handler GET /api/rfqs/:id em server/routes.ts
+- Não mexer em storage a menos que seja estritamente necessário.
+
+CORREÇÃO #2 — Transação no POST /api/quotes
+Problema atual:
+- Cria quote e depois cria quote_items em loop.
+- Se falhar no meio, fica quote órfão ou itens parciais.
+
+Requisito:
+- Envolver createQuote + createQuoteItem(s) em UMA transação.
+- Se qualquer item falhar -> rollback total.
+- Manter as validações existentes:
+  - requireAuth + requireOrgSelected + requireSupplierWrite
+  - valida invite via storage.getValidSupplierInvite(rfqId, supplierOrgId)
+- Adicionar validação leve e barata:
+  - items deve ser array não vazio
+  - cada item precisa ter rfqItemId e price numérico > 0
+
+Implementação:
+- Preferencial: implementar transação em storage (ex: storage.createQuoteWithItemsTransaction(...))
+- Alternativa aceitável: usar transação direto no handler se for mais simples.
+- Alterar apenas o necessário para transação funcionar.
+
+ENTREGÁVEIS (obrigatório):
+1) Diff (unified) SOMENTE dos arquivos alterados (ideal: server/routes.ts e/ou server/storage.ts).
+2) Explicação curta (5-8 linhas) do que mudou.
+3) 3 testes manuais (curl) esperados:
+   A) supplier convidado chama GET /api/rfqs/:id e NÃO recebe invites/concorrentes
+   B) supplier tenta POST /api/quotes com items=[] -> 400
+   C) simule falha ao criar um quote_item (ex: rfqItemId inválido) e prove que quote NÃO fica criado (ou descreva como verificar no DB)
+
+IMPORTANTE:
+- NÃO toque em threads/messages/stock.
+- NÃO faça refactor global, não substitua funções em massa.
+- NÃO altere padrões 403/404 já definidos.
+- Minimize custo: diffs pequenos, foco nessas duas rotas.

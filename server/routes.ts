@@ -424,6 +424,8 @@ export async function registerRoutes(
     const { id } = req.params;
     
     let rfq;
+    let myInviteStatus: string | undefined;
+    
     if (orgType === 'buyer') {
       // Buyer: filter at SQL level
       rfq = await storage.getRfqByIdForBuyer(id, orgId);
@@ -436,16 +438,23 @@ export async function registerRoutes(
       if (!invite) {
         return res.status(404).json({ message: "RFQ não encontrada" });
       }
+      myInviteStatus = invite.status;
       rfq = await storage.getRfq(id);
       if (!rfq) {
         return res.status(404).json({ message: "RFQ não encontrada" });
       }
     }
 
-    // Get items and invites with supplier names
+    // Get items
     const items = await storage.getRfqItems(id);
-    const invites = await storage.getRfqInvites(id);
     
+    // CORREÇÃO P0: Supplier NÃO deve ver lista de invites (vazaria concorrentes)
+    if (orgType === 'supplier') {
+      return res.json({ ...rfq, items, myInviteStatus });
+    }
+
+    // Buyer: retorna invites com nomes dos suppliers
+    const invites = await storage.getRfqInvites(id);
     const invitesWithSuppliers = await Promise.all(
       invites.map(async (invite) => {
         const supplier = await storage.getOrg(invite.supplierOrgId);
@@ -616,6 +625,16 @@ export async function registerRoutes(
 
       const { rfqId, items, paymentTerms, freightCost } = req.body;
 
+      // CORREÇÃO P0: Validação de items
+      if (!Array.isArray(items) || items.length === 0) {
+        return res.status(400).json({ message: "Items não pode ser vazio" });
+      }
+      for (const item of items) {
+        if (!item.rfqItemId || typeof item.price !== 'number' || item.price <= 0) {
+          return res.status(400).json({ message: "Cada item precisa ter rfqItemId e price numérico > 0" });
+        }
+      }
+
       // Verify supplier has active invite at SQL level
       const invite = await storage.getValidSupplierInvite(rfqId, orgId);
       if (!invite) {
@@ -624,29 +643,18 @@ export async function registerRoutes(
 
       // Calculate total
       const totalAmount = items.reduce((sum: number, item: any) => {
-        return sum + (parseFloat(item.price) * item.quantity);
+        return sum + (item.price * (item.quantity || 1));
       }, 0) + (freightCost || 0);
 
-      // Create quote
-      const quote = await storage.createQuote({
+      // CORREÇÃO P0: Criar quote + items em transação
+      const quote = await storage.createQuoteWithItems({
         rfqId,
         supplierOrgId: orgId,
         status: 'draft',
         totalAmount: totalAmount.toString(),
         paymentTerms,
         freightCost: freightCost?.toString(),
-      });
-
-      // Create items
-      for (const item of items) {
-        await storage.createQuoteItem({
-          quoteId: quote.id,
-          rfqItemId: item.rfqItemId,
-          price: item.price.toString(),
-          leadTime: item.leadTime,
-          notes: item.notes,
-        });
-      }
+      }, items);
 
       res.json(quote);
     } catch (error) {
