@@ -434,7 +434,7 @@ export async function registerRoutes(
       return res.status(404).json({ message: "RFQ não encontrada" });
     }
 
-    // Multi-tenant check: buyer owns RFQ OR supplier was invited
+    // Multi-tenant check: buyer owns RFQ OR supplier has active invite
     const orgType = req.session.currentOrgType;
     if (orgType === 'buyer') {
       if (rfq.orgId !== orgId) {
@@ -442,8 +442,10 @@ export async function registerRoutes(
       }
     } else if (orgType === 'supplier') {
       const invites = await storage.getSupplierInvites(orgId);
-      const hasInvite = invites.some(inv => inv.rfqId === id);
-      if (!hasInvite) {
+      // Only allow access if invite exists and is not cancelled/revoked
+      const validStatuses = ['pending', 'viewed', 'quoted'];
+      const hasValidInvite = invites.some(inv => inv.rfqId === id && validStatuses.includes(inv.status));
+      if (!hasValidInvite) {
         return res.status(403).json({ message: "Acesso negado. Você não foi convidado para esta RFQ." });
       }
     }
@@ -533,8 +535,10 @@ export async function registerRoutes(
       const orgId = getSessionOrgId(req, res);
       if (!orgId) return;
 
-      // Get all invites for this supplier
-      const invites = await storage.getSupplierInvites(orgId);
+      // Get all active invites for this supplier (exclude cancelled/revoked)
+      const allInvites = await storage.getSupplierInvites(orgId);
+      const validStatuses = ['pending', 'viewed', 'quoted'];
+      const invites = allInvites.filter(inv => validStatuses.includes(inv.status));
       
       // Get RFQ details for each invite
       const rfqsWithDetails = await Promise.all(
@@ -595,8 +599,10 @@ export async function registerRoutes(
       }
     } else if (orgType === 'supplier') {
       const invites = await storage.getSupplierInvites(orgId);
-      const hasInvite = invites.some(inv => inv.rfqId === rfqId);
-      if (!hasInvite) {
+      // Only allow access if invite exists and is not cancelled/revoked
+      const validStatuses = ['pending', 'viewed', 'quoted'];
+      const hasValidInvite = invites.some(inv => inv.rfqId === rfqId && validStatuses.includes(inv.status));
+      if (!hasValidInvite) {
         return res.status(403).json({ message: "Acesso negado. Você não foi convidado para esta RFQ." });
       }
     }
@@ -626,10 +632,11 @@ export async function registerRoutes(
 
       const { rfqId, items, paymentTerms, freightCost } = req.body;
 
-      // Verify supplier was invited to this RFQ
+      // Verify supplier has active invite to this RFQ (not cancelled/revoked)
       const invites = await storage.getSupplierInvites(orgId);
-      const hasInvite = invites.some(inv => inv.rfqId === rfqId);
-      if (!hasInvite) {
+      const validStatuses = ['pending', 'viewed', 'quoted'];
+      const hasValidInvite = invites.some(inv => inv.rfqId === rfqId && validStatuses.includes(inv.status));
+      if (!hasValidInvite) {
         return res.status(403).json({ message: "Você não foi convidado para esta RFQ." });
       }
 
