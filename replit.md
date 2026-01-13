@@ -50,6 +50,13 @@ Supplier roles: supplier_owner, supplier_sales, supplier_viewer
 - Login returns user + current organization context
 - Protected routes require session authentication via `requireAuth` middleware
 
+### MVP Core Features (Quotation Workflow)
+- **Quick RFQ**: Paste-to-parse mode creates RFQ items from text list (deterministic regex parser, not LLM)
+- **Bulk Invite**: POST /api/rfqs/:id/invite sends invites to multiple suppliers
+- **Comparative Analysis**: GET /api/rfqs/:id/analysis auto-aggregates best quotes per item
+- **Order Generation**: POST /api/rfqs/:id/generate-orders creates purchase orders by supplier
+- **Order Sending**: POST /api/orders/:id/send generates WhatsApp-ready text for copy
+
 ### Multi-Tenant Security (P0 Hardening)
 - **requireOrgSelected middleware**: Validates user ownership of selected org via DB query (user_roles) on EVERY protected request
 - **Request context**: After validation, req.currentOrg and req.currentOrgRole are populated with DB-verified data
