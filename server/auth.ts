@@ -4,10 +4,11 @@ import { storage } from "./storage";
 import bcrypt from "bcrypt";
 import type { Express, Request, Response, NextFunction } from "express";
 import session from "express-session";
-import createMemoryStore from "memorystore";
+import connectPgSimple from "connect-pg-simple";
+import { pool } from "./db";
 import type { User, Org, UserRole } from "@shared/schema";
 
-const MemoryStore = createMemoryStore(session);
+const PgStore = connectPgSimple(session);
 
 // Extend session to include currentOrgId
 declare module 'express-session' {
@@ -31,7 +32,9 @@ const SUPPLIER_WRITE_ROLES: SupplierRole[] = ['supplier_owner', 'supplier_sales'
 const SUPPLIER_ADMIN_ROLES: SupplierRole[] = ['supplier_owner'];
 
 export function setupAuth(app: Express) {
-  // Session configuration
+  const isProduction = process.env.NODE_ENV === "production";
+  
+  // Session configuration with PostgreSQL store
   const sessionSettings: session.SessionOptions = {
     secret: process.env.SESSION_SECRET || "hub-pedidos-dev-secret-2026",
     resave: false,
@@ -39,12 +42,21 @@ export function setupAuth(app: Express) {
     cookie: {
       maxAge: 1000 * 60 * 60 * 24 * 7, // 7 days
       httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
+      secure: isProduction,
+      sameSite: isProduction ? "strict" : "lax",
     },
-    store: new MemoryStore({
-      checkPeriod: 86400000, // 24h
+    store: new PgStore({
+      pool,
+      tableName: "session",
+      createTableIfMissing: true,
+      pruneSessionInterval: 60 * 15, // Prune every 15 minutes
     }),
   };
+
+  // Trust proxy in production for secure cookies behind reverse proxy
+  if (isProduction) {
+    app.set("trust proxy", 1);
+  }
 
   app.use(session(sessionSettings));
   app.use(passport.initialize());
