@@ -625,14 +625,28 @@ export async function registerRoutes(
 
       const { rfqId, items, paymentTerms, freightCost } = req.body;
 
-      // CORREÇÃO P0: Validação de items
+      // Validação de items (array não-vazio)
       if (!Array.isArray(items) || items.length === 0) {
         return res.status(400).json({ message: "Items não pode ser vazio" });
       }
+      
+      // AJUSTE: Aceitar price como string ou number, converter e validar
+      const parsedItems: Array<{ rfqItemId: string; price: number; quantity?: number; leadTime?: string; notes?: string }> = [];
       for (const item of items) {
-        if (!item.rfqItemId || typeof item.price !== 'number' || item.price <= 0) {
-          return res.status(400).json({ message: "Cada item precisa ter rfqItemId e price numérico > 0" });
+        if (!item.rfqItemId) {
+          return res.status(400).json({ message: "Cada item precisa ter rfqItemId" });
         }
+        const priceNum = Number(item.price);
+        if (!Number.isFinite(priceNum) || priceNum <= 0) {
+          return res.status(400).json({ message: "Cada item precisa ter price numérico > 0" });
+        }
+        parsedItems.push({
+          rfqItemId: item.rfqItemId,
+          price: priceNum,
+          quantity: item.quantity,
+          leadTime: item.leadTime,
+          notes: item.notes,
+        });
       }
 
       // Verify supplier has active invite at SQL level
@@ -641,12 +655,21 @@ export async function registerRoutes(
         return res.status(404).json({ message: "RFQ não encontrada" });
       }
 
+      // AJUSTE: Validar que cada rfqItemId pertence à RFQ (evita FK violation 500)
+      const rfqItems = await storage.getRfqItems(rfqId);
+      const validRfqItemIds = new Set(rfqItems.map(i => i.id));
+      for (const item of parsedItems) {
+        if (!validRfqItemIds.has(item.rfqItemId)) {
+          return res.status(400).json({ message: "Item inválido para esta RFQ" });
+        }
+      }
+
       // Calculate total
-      const totalAmount = items.reduce((sum: number, item: any) => {
+      const totalAmount = parsedItems.reduce((sum, item) => {
         return sum + (item.price * (item.quantity || 1));
       }, 0) + (freightCost || 0);
 
-      // CORREÇÃO P0: Criar quote + items em transação
+      // Criar quote + items em transação
       const quote = await storage.createQuoteWithItems({
         rfqId,
         supplierOrgId: orgId,
@@ -654,7 +677,7 @@ export async function registerRoutes(
         totalAmount: totalAmount.toString(),
         paymentTerms,
         freightCost: freightCost?.toString(),
-      }, items);
+      }, parsedItems);
 
       res.json(quote);
     } catch (error) {
