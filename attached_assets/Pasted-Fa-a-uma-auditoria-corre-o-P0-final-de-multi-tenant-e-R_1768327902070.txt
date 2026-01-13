@@ -1,0 +1,93 @@
+Faça uma auditoria + correção P0 final de multi-tenant e RBAC, cobrindo 3 pontos ao mesmo tempo (requireOrgSelected, queries filtradas por org, e write guards por role). NÃO mude o stack.
+
+CONTEXTO:
+- Backend: Express + TypeScript + Passport + express-session + Postgres + Drizzle
+- Org ativa fica em req.session.currentOrgId
+- Existe tabela user_roles (userId, orgId, role) e orgs.type = 'buyer'|'supplier'
+- Já existem middlewares/guards: requireAuth, requireOrgSelected, requireOrgType, requireBuyerWrite, requireSupplierWrite
+- Já existem rotas: /api/orders, /api/orders/:id, /api/rfqs/:id, /api/quotes/rfq/:rfqId, /api/quotes (POST), /api/products, /api/rfqs, /api/supplier/rfqs, /api/orgs/select, /api/orgs/mine
+
+OBJETIVO (3 CORREÇÕES JUNTAS):
+1) requireOrgSelected deve validar ownership no DB em TODA request protegida
+2) Endpoints compartilhados devem filtrar pelo orgId no nível da QUERY (não só “checar depois”)
+3) requireBuyerWrite / requireSupplierWrite devem respeitar role corretamente (viewer read-only etc.), sempre usando o role da org selecionada
+
+REGRAS OBRIGATÓRIAS:
+
+(1) requireOrgSelected (hard requirement)
+- A cada request: consultar user_roles WHERE userId = req.user.id AND orgId = req.session.currentOrgId
+- Se não existir:
+  - delete req.session.currentOrgId
+  - retornar 403 ("Org inválida ou não selecionada")
+- Não aceitar orgId vindo do client (body/header/query/localStorage). Apenas sessão.
+- Retornar também no req (ex: req.currentOrgRole e req.currentOrg) para evitar queries duplicadas.
+
+(2) Queries filtradas por org (hard requirement)
+Atualize/corrija as queries destes endpoints para sempre filtrar por orgId ATÉ NO SQL/Drizzle:
+
+A) GET /api/orders
+- Se org selecionada for buyer: WHERE purchase_orders.buyerOrgId = currentOrgId
+- Se org for supplier: WHERE purchase_orders.supplierOrgId = currentOrgId
+
+B) GET /api/orders/:id
+- Buyer: WHERE id=:id AND buyerOrgId=currentOrgId
+- Supplier: WHERE id=:id AND supplierOrgId=currentOrgId
+- Retornar 404 (preferível) quando não pertence à org, para não vazar existência.
+
+C) GET /api/rfqs/:id
+- Buyer: WHERE rfqs.id=:id AND rfqs.orgId=currentOrgId
+- Supplier: permitir apenas se existir rfq_invites WHERE rfqId=:id AND supplierOrgId=currentOrgId AND status IN ('pending','viewed','quoted')
+  - E então buscar RFQ por id, mas só após confirmar invite (ou via join)
+- Supplier NÃO pode acessar products do buyer; só rfq_items desse rfq.
+
+D) GET /api/quotes/rfq/:rfqId
+- Buyer: só se rfq.orgId=currentOrgId
+- Supplier: só se invite válido existir (mesma regra status)
+- Retornar 404 quando não autorizado (para não vazar).
+
+E) POST /api/quotes
+- Supplier: só se invite válido existir para rfqId
+- Garantir supplierOrgId=currentOrgId na criação
+- Usar transação se criar quote + quote_items.
+
+(3) Write guards por role (hard requirement)
+- Buyer roles:
+  - buyer_owner, buyer_admin: write total buyer
+  - buyer_operator: pode criar/editar products, rfqs, orders; NÃO pode ações admin (se existirem)
+  - buyer_viewer: read-only (bloquear POST/PATCH/DELETE)
+- Supplier roles:
+  - supplier_owner, supplier_sales: write supplier (quotes, referrals ajustes se houver)
+  - supplier_viewer: read-only
+
+- requireBuyerWrite deve permitir somente: buyer_owner, buyer_admin, buyer_operator
+- requireSupplierWrite deve permitir somente: supplier_owner, supplier_sales
+- Sempre pegar role de user_roles para (userId, session.currentOrgId); nunca de “cache global” sem validação.
+
+ENTREGÁVEIS:
+A) Diff completo dos arquivos alterados (routes.ts, storage.ts, middleware/guards)
+B) Cole o código completo de:
+   - requireOrgSelected
+   - requireBuyerWrite
+   - requireSupplierWrite
+C) Garanta que handlers de:
+   - GET /api/orders/:id
+   - GET /api/rfqs/:id
+   - GET /api/quotes/rfq/:rfqId
+   estejam usando filtros por org no SQL/Drizzle
+D) 10 testes manuais (curl) confirmando que:
+   1) org inválida na sessão -> 403 e session.currentOrgId é limpo
+   2) buyer não acessa order de outro buyer -> 404
+   3) supplier não acessa order de outro supplier -> 404
+   4) supplier sem invite não acessa rfq -> 404/403 (padronize preferencialmente 404)
+   5) invite cancelado bloqueia rfq/quotes -> 404/403
+   6) buyer_viewer não consegue POST /api/products -> 403
+   7) supplier_viewer não consegue POST /api/quotes -> 403
+   8) buyer não consegue POST /api/quotes -> 403
+   9) supplier não consegue GET /api/products -> 403
+   10) buyer só vê quotes de rfqs da própria org
+
+IMPORTANTE:
+- Não invente endpoints além do necessário.
+- Não altere o fluxo de login.
+- Mantenha mensagens de erro curtas e sem vazar dados.
+- Se tiver inconsistência entre 403 vs 404, padronize e explique (prefiro 404 para recursos “de fora”).

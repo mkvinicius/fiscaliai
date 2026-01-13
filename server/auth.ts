@@ -19,6 +19,16 @@ declare module 'express-session' {
   }
 }
 
+// Extend Express Request to include validated org context
+declare global {
+  namespace Express {
+    interface Request {
+      currentOrg?: Org;
+      currentOrgRole?: string;
+    }
+  }
+}
+
 // Types for middleware
 export type OrgType = 'buyer' | 'supplier';
 export type BuyerRole = 'buyer_owner' | 'buyer_admin' | 'buyer_operator' | 'buyer_viewer';
@@ -112,18 +122,61 @@ export function requireAuth(req: any, res: any, next: any) {
   res.status(401).json({ message: "Não autenticado" });
 }
 
-// Middleware: requires org to be selected in session
-export function requireOrgSelected(req: Request, res: Response, next: NextFunction) {
-  if (!req.session.currentOrgId) {
-    return res.status(403).json({ message: "Nenhuma organização selecionada. Use POST /api/orgs/select." });
+// Middleware: requires org to be selected AND validates ownership in DB
+export async function requireOrgSelected(req: Request, res: Response, next: NextFunction) {
+  const orgId = req.session.currentOrgId;
+  const user = req.user as User | undefined;
+  
+  if (!orgId || !user) {
+    return res.status(403).json({ message: "Nenhuma organização selecionada" });
   }
-  next();
+
+  try {
+    // Validate ownership in DB - MUST check user_roles every request
+    const userRole = await storage.getUserRoleForOrg(user.id, orgId);
+    
+    if (!userRole) {
+      // Invalid org - clear session and reject
+      delete req.session.currentOrgId;
+      delete req.session.currentOrgType;
+      delete req.session.currentRole;
+      return res.status(403).json({ message: "Organização inválida ou acesso revogado" });
+    }
+
+    // Get org details
+    const org = await storage.getOrg(orgId);
+    if (!org) {
+      delete req.session.currentOrgId;
+      delete req.session.currentOrgType;
+      delete req.session.currentRole;
+      return res.status(403).json({ message: "Organização não encontrada" });
+    }
+
+    // Populate request with validated context (avoids duplicate queries)
+    req.currentOrg = org;
+    req.currentOrgRole = userRole.role;
+    
+    // Update session if role changed
+    if (req.session.currentRole !== userRole.role) {
+      req.session.currentRole = userRole.role;
+    }
+    if (req.session.currentOrgType !== org.type) {
+      req.session.currentOrgType = org.type as OrgType;
+    }
+
+    next();
+  } catch (error) {
+    console.error("requireOrgSelected error:", error);
+    return res.status(500).json({ message: "Erro ao validar organização" });
+  }
 }
 
-// Middleware: requires specific org type (buyer or supplier)
+// Middleware: requires specific org type (buyer or supplier) - uses req.currentOrg from requireOrgSelected
 export function requireOrgType(type: OrgType) {
   return (req: Request, res: Response, next: NextFunction) => {
-    if (req.session.currentOrgType !== type) {
+    // Use req.currentOrg populated by requireOrgSelected (validated from DB)
+    const orgType = req.currentOrg?.type;
+    if (orgType !== type) {
       return res.status(403).json({ 
         message: `Acesso negado. Esta rota é exclusiva para ${type === 'buyer' ? 'compradores' : 'fornecedores'}.` 
       });
@@ -145,23 +198,31 @@ export function requireRole(allowedRoles: Role[]) {
   };
 }
 
-// Middleware: requires buyer with write permission
+// Middleware: requires buyer with write permission (uses req.currentOrgRole from requireOrgSelected)
 export function requireBuyerWrite(req: Request, res: Response, next: NextFunction) {
-  if (req.session.currentOrgType !== 'buyer') {
+  // Use req.currentOrg populated by requireOrgSelected (validated from DB)
+  const orgType = req.currentOrg?.type;
+  const role = req.currentOrgRole;
+  
+  if (orgType !== 'buyer') {
     return res.status(403).json({ message: "Acesso negado. Rota exclusiva para compradores." });
   }
-  if (!BUYER_WRITE_ROLES.includes(req.session.currentRole as BuyerRole)) {
+  if (!role || !BUYER_WRITE_ROLES.includes(role as BuyerRole)) {
     return res.status(403).json({ message: "Acesso negado. Permissão de escrita necessária." });
   }
   next();
 }
 
-// Middleware: requires supplier with write permission
+// Middleware: requires supplier with write permission (uses req.currentOrgRole from requireOrgSelected)
 export function requireSupplierWrite(req: Request, res: Response, next: NextFunction) {
-  if (req.session.currentOrgType !== 'supplier') {
+  // Use req.currentOrg populated by requireOrgSelected (validated from DB)
+  const orgType = req.currentOrg?.type;
+  const role = req.currentOrgRole;
+  
+  if (orgType !== 'supplier') {
     return res.status(403).json({ message: "Acesso negado. Rota exclusiva para fornecedores." });
   }
-  if (!SUPPLIER_WRITE_ROLES.includes(req.session.currentRole as SupplierRole)) {
+  if (!role || !SUPPLIER_WRITE_ROLES.includes(role as SupplierRole)) {
     return res.status(403).json({ message: "Acesso negado. Permissão de escrita necessária." });
   }
   next();

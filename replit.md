@@ -50,6 +50,14 @@ Supplier roles: supplier_owner, supplier_sales, supplier_viewer
 - Login returns user + current organization context
 - Protected routes require session authentication via `requireAuth` middleware
 
+### Multi-Tenant Security (P0 Hardening)
+- **requireOrgSelected middleware**: Validates user ownership of selected org via DB query (user_roles) on EVERY protected request
+- **Request context**: After validation, req.currentOrg and req.currentOrgRole are populated with DB-verified data
+- **SQL-level filtering**: Critical endpoints use storage methods with AND(eq(table.id, id), eq(table.orgId, orgId)) predicates
+- **Write guards**: requireBuyerWrite/requireSupplierWrite use DB-validated req.currentOrgRole
+- **Invite whitelist**: Supplier access to RFQs requires invite status in ['pending', 'viewed', 'quoted']
+- **Key storage methods**: getRfqByIdForBuyer, getValidSupplierInvite, getPurchaseOrderByIdForBuyer/Supplier
+
 ## External Dependencies
 
 ### Database

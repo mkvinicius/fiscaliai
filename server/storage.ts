@@ -41,8 +41,15 @@ export interface IStorage {
   
   // User Roles
   getUserRoles(userId: string): Promise<UserRole[]>;
+  getUserRoleForOrg(userId: string, orgId: string): Promise<UserRole | undefined>;
   createUserRole(role: InsertUserRole): Promise<UserRole>;
   getUserOrgs(userId: string): Promise<Org[]>;
+  
+  // Multi-tenant filtered queries
+  getPurchaseOrderByIdForBuyer(id: string, buyerOrgId: string): Promise<PurchaseOrder | undefined>;
+  getPurchaseOrderByIdForSupplier(id: string, supplierOrgId: string): Promise<PurchaseOrder | undefined>;
+  getRfqByIdForBuyer(id: string, buyerOrgId: string): Promise<Rfq | undefined>;
+  getValidSupplierInvite(rfqId: string, supplierOrgId: string): Promise<RfqInvite | undefined>;
   
   // Products
   getProduct(id: string): Promise<Product | undefined>;
@@ -199,6 +206,43 @@ export class DatabaseStorage implements IStorage {
     if (orgIds.length === 0) return [];
     
     return await db.select().from(orgs).where(sql`${orgs.id} = ANY(${orgIds})`);
+  }
+
+  async getUserRoleForOrg(userId: string, orgId: string): Promise<UserRole | undefined> {
+    const [role] = await db.select().from(userRoles)
+      .where(and(eq(userRoles.userId, userId), eq(userRoles.orgId, orgId)));
+    return role || undefined;
+  }
+
+  // ===== MULTI-TENANT FILTERED QUERIES =====
+  
+  async getPurchaseOrderByIdForBuyer(id: string, buyerOrgId: string): Promise<PurchaseOrder | undefined> {
+    const [order] = await db.select().from(purchaseOrders)
+      .where(and(eq(purchaseOrders.id, id), eq(purchaseOrders.buyerOrgId, buyerOrgId)));
+    return order || undefined;
+  }
+
+  async getPurchaseOrderByIdForSupplier(id: string, supplierOrgId: string): Promise<PurchaseOrder | undefined> {
+    const [order] = await db.select().from(purchaseOrders)
+      .where(and(eq(purchaseOrders.id, id), eq(purchaseOrders.supplierOrgId, supplierOrgId)));
+    return order || undefined;
+  }
+
+  async getRfqByIdForBuyer(id: string, buyerOrgId: string): Promise<Rfq | undefined> {
+    const [rfq] = await db.select().from(rfqs)
+      .where(and(eq(rfqs.id, id), eq(rfqs.orgId, buyerOrgId)));
+    return rfq || undefined;
+  }
+
+  async getValidSupplierInvite(rfqId: string, supplierOrgId: string): Promise<RfqInvite | undefined> {
+    const validStatuses = ['pending', 'viewed', 'quoted'];
+    const [invite] = await db.select().from(rfqInvites)
+      .where(and(
+        eq(rfqInvites.rfqId, rfqId),
+        eq(rfqInvites.supplierOrgId, supplierOrgId),
+        sql`${rfqInvites.status} = ANY(${validStatuses})`
+      ));
+    return invite || undefined;
   }
 
   // ===== PRODUCTS =====
