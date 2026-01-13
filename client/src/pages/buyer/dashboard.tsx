@@ -343,7 +343,7 @@ export default function BuyerDashboard() {
               </div>
             </CardHeader>
             <CardContent className="space-y-2 px-4 sm:px-6">
-              {suggestedSuppliers.slice(0, 3).map((supplier: any, index: number) => (
+              {suggestedSuppliers.slice(0, 3).filter((s: any) => s?.org).map((supplier: any, index: number) => (
                 <div 
                   key={supplier.org.id} 
                   className="flex items-center gap-3 p-3 rounded-lg bg-muted/30 border hover:bg-muted/50 transition-colors"
@@ -354,9 +354,9 @@ export default function BuyerDashboard() {
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-medium truncate">{supplier.org.name}</p>
                     <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                      <span>{supplier.orderCount} pedidos</span>
+                      <span>{supplier.orderCount || 0} pedidos</span>
                       <span>•</span>
-                      <span>R$ {supplier.totalValue.toLocaleString('pt-BR', { minimumFractionDigits: 0 })}</span>
+                      <span>R$ {(supplier.totalValue || 0).toLocaleString('pt-BR', { minimumFractionDigits: 0 })}</span>
                     </div>
                   </div>
                   <Link href="/app/buyer/rfqs/new">
