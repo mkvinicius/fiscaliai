@@ -43,7 +43,7 @@ export function setupAuth(app: Express) {
       maxAge: 1000 * 60 * 60 * 24 * 7, // 7 days
       httpOnly: true,
       secure: isProduction,
-      sameSite: isProduction ? "strict" : "lax",
+      sameSite: "lax", // Required for Stripe checkout/portal return navigation
     },
     store: new PgStore({
       pool,
