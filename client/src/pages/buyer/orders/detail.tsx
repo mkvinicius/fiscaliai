@@ -1,12 +1,16 @@
-import { useParams, Link } from "wouter";
-import { useQuery } from "@tanstack/react-query";
+import { useParams, Link, useLocation } from "wouter";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { ArrowLeft, Printer, Download, Mail, Building2, MapPin, Phone, CreditCard, Calendar, Truck } from "lucide-react";
+import { ArrowLeft, Printer, Download, Mail, Building2, MapPin, Phone, CreditCard, Calendar, Truck, Send, Copy, CheckCircle2, Loader2 } from "lucide-react";
 import { Separator } from "@/components/ui/separator";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { useToast } from "@/hooks/use-toast";
+import { api } from "@/lib/api";
+import { useState } from "react";
 import type { PurchaseOrder, Org } from "@shared/schema";
 
 interface OrderItem {
@@ -26,11 +30,45 @@ interface OrderDetailData {
 
 export default function PurchaseOrderDetail() {
   const { id } = useParams<{ id: string }>();
+  const [_, setLocation] = useLocation();
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+  const [sendDialogOpen, setSendDialogOpen] = useState(false);
+  const [copyText, setCopyText] = useState('');
+  const [copied, setCopied] = useState(false);
   
   const { data, isLoading, error } = useQuery<OrderDetailData>({
     queryKey: [`/api/buyer/orders/${id}`],
     enabled: !!id,
   });
+
+  const sendOrderMutation = useMutation({
+    mutationFn: () => api.sendOrder(id!),
+    onSuccess: (result) => {
+      queryClient.invalidateQueries({ queryKey: [`/api/buyer/orders/${id}`] });
+      queryClient.invalidateQueries({ queryKey: ['/api/buyer/orders'] });
+      setCopyText(result.copyText);
+      setSendDialogOpen(true);
+      toast({ 
+        title: "Pedido Enviado!", 
+        description: `Pedido marcado como enviado para ${result.supplierName}` 
+      });
+    },
+    onError: (error: any) => {
+      toast({ 
+        title: "Erro", 
+        description: error.message || "Não foi possível enviar o pedido", 
+        variant: "destructive" 
+      });
+    }
+  });
+
+  const handleCopyText = () => {
+    navigator.clipboard.writeText(copyText);
+    setCopied(true);
+    toast({ title: "Copiado!", description: "Texto copiado para a área de transferência" });
+    setTimeout(() => setCopied(false), 2000);
+  };
 
   if (isLoading) {
     return (
@@ -63,20 +101,26 @@ export default function PurchaseOrderDetail() {
   const totalAmount = parseFloat(order.totalAmount);
 
   const statusLabels: Record<string, string> = {
+    draft: 'RASCUNHO',
     pending: 'PENDENTE',
+    sent: 'ENVIADO',
     confirmed: 'CONFIRMADO',
-    shipped: 'ENVIADO',
+    shipped: 'EM TRANSPORTE',
     delivered: 'ENTREGUE',
     canceled: 'CANCELADO',
   };
 
   const statusColors: Record<string, string> = {
+    draft: 'bg-slate-100 text-slate-700 border-slate-200',
     pending: 'bg-amber-100 text-amber-700 border-amber-200',
-    confirmed: 'bg-blue-100 text-blue-700 border-blue-200',
+    sent: 'bg-blue-100 text-blue-700 border-blue-200',
+    confirmed: 'bg-indigo-100 text-indigo-700 border-indigo-200',
     shipped: 'bg-violet-100 text-violet-700 border-violet-200',
     delivered: 'bg-green-100 text-green-700 border-green-200',
     canceled: 'bg-red-100 text-red-700 border-red-200',
   };
+
+  const canSend = order.status === 'draft' || order.status === 'pending';
 
   return (
     <div className="max-w-4xl mx-auto space-y-6 pb-20">
@@ -93,17 +137,52 @@ export default function PurchaseOrderDetail() {
           </div>
         </div>
         <div className="flex gap-2">
+          {canSend && (
+            <Button 
+              className="gap-2 bg-green-600 hover:bg-green-700"
+              onClick={() => sendOrderMutation.mutate()}
+              disabled={sendOrderMutation.isPending}
+              data-testid="button-send-order"
+            >
+              {sendOrderMutation.isPending ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Send className="h-4 w-4" />
+              )}
+              Enviar Pedido
+            </Button>
+          )}
           <Button variant="outline" className="gap-2" data-testid="button-print">
             <Printer className="h-4 w-4" /> Imprimir
           </Button>
           <Button variant="outline" className="gap-2" data-testid="button-download">
             <Download className="h-4 w-4" /> PDF
           </Button>
-          <Button className="gap-2" data-testid="button-email">
-            <Mail className="h-4 w-4" /> Reenviar Email
-          </Button>
         </div>
       </div>
+
+      <Dialog open={sendDialogOpen} onOpenChange={setSendDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <CheckCircle2 className="h-5 w-5 text-green-500" />
+              Pedido Enviado!
+            </DialogTitle>
+            <DialogDescription>
+              Copie o texto abaixo para enviar via WhatsApp ou e-mail
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="bg-muted/50 rounded-xl p-4 font-mono text-sm whitespace-pre-wrap max-h-[300px] overflow-y-auto">
+              {copyText}
+            </div>
+            <Button onClick={handleCopyText} className="w-full gap-2" data-testid="button-copy-text">
+              {copied ? <CheckCircle2 className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+              {copied ? 'Copiado!' : 'Copiar Texto'}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       <Card className="border shadow-lg print:shadow-none print:border-none overflow-hidden">
         <div className="h-4 bg-primary w-full" />

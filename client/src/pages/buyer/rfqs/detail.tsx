@@ -3,12 +3,16 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
-import { ArrowLeft, Trophy, Truck, AlertCircle, Clock, Loader2, CheckCircle2 } from "lucide-react";
+import { ArrowLeft, Trophy, Truck, AlertCircle, Clock, Loader2, CheckCircle2, ShoppingCart, Send, Users, Copy } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import { Progress } from "@/components/ui/progress";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
+import { useState } from "react";
 
 export default function BuyerRFQDetail() {
   const [match, params] = useRoute("/app/buyer/rfqs/:id");
@@ -17,6 +21,8 @@ export default function BuyerRFQDetail() {
   const queryClient = useQueryClient();
   
   const rfqId = params?.id;
+  const [selectedInviteSuppliers, setSelectedInviteSuppliers] = useState<string[]>([]);
+  const [inviteDialogOpen, setInviteDialogOpen] = useState(false);
 
   const { data: rfqData, isLoading: rfqLoading } = useQuery({
     queryKey: ['/api/rfqs', rfqId],
@@ -28,13 +34,28 @@ export default function BuyerRFQDetail() {
     enabled: !!rfqId,
   });
 
+  const { data: analysisData, isLoading: analysisLoading } = useQuery({
+    queryKey: ['rfq-analysis', rfqId],
+    queryFn: () => api.getRfqAnalysis(rfqId!),
+    enabled: !!rfqId,
+  });
+
   const { data: products = [] } = useQuery({
     queryKey: ['/api/products'],
+  });
+
+  const { data: allSuppliers = [] } = useQuery({
+    queryKey: ['suppliers'],
+    queryFn: () => api.getSuppliers(),
   });
 
   const rfq = rfqData as any;
   const receivedQuotes = quotesData as any[];
   const invites = rfq?.invites || [];
+  const analysis = analysisData as any;
+
+  const invitedSupplierIds = new Set(invites.map((inv: any) => inv.supplierOrgId));
+  const availableSuppliers = (allSuppliers as any[]).filter(s => !invitedSupplierIds.has(s.id));
 
   const createOrderMutation = useMutation({
     mutationFn: (data: any) => api.createOrder(data),
@@ -45,6 +66,39 @@ export default function BuyerRFQDetail() {
     },
     onError: () => {
       toast({ title: "Erro", description: "Não foi possível criar o pedido", variant: "destructive" });
+    }
+  });
+
+  const generateOrdersMutation = useMutation({
+    mutationFn: () => api.generateOrdersFromRfq(rfqId!),
+    onSuccess: (result) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/orders'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/rfqs'] });
+      toast({ 
+        title: "Pedidos Gerados!", 
+        description: result.message 
+      });
+      setLocation("/app/buyer/orders");
+    },
+    onError: (error: any) => {
+      toast({ 
+        title: "Erro", 
+        description: error.message || "Não foi possível gerar pedidos", 
+        variant: "destructive" 
+      });
+    }
+  });
+
+  const inviteSuppliersMutation = useMutation({
+    mutationFn: (supplierIds: string[]) => api.inviteSuppliersToRfq(rfqId!, supplierIds),
+    onSuccess: (result) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/rfqs'] });
+      toast({ title: "Sucesso", description: result.message });
+      setInviteDialogOpen(false);
+      setSelectedInviteSuppliers([]);
+    },
+    onError: (error: any) => {
+      toast({ title: "Erro", description: error.message, variant: "destructive" });
     }
   });
 
@@ -94,25 +148,92 @@ export default function BuyerRFQDetail() {
 
   return (
     <div className="max-w-6xl mx-auto space-y-6 pb-20">
-      <div className="flex items-center gap-4">
-        <Button variant="ghost" size="icon" onClick={() => window.history.back()}>
-          <ArrowLeft className="h-4 w-4" />
-        </Button>
-        <div>
-          <div className="flex items-center gap-3">
-             <h1 className="text-2xl font-bold font-display">{rfq.title}</h1>
-             <Badge variant="outline">{rfq.status.toUpperCase()}</Badge>
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-4">
+          <Button variant="ghost" size="icon" onClick={() => window.history.back()}>
+            <ArrowLeft className="h-4 w-4" />
+          </Button>
+          <div>
+            <div className="flex items-center gap-3">
+               <h1 className="text-2xl font-bold font-display">{rfq.title}</h1>
+               <Badge variant="outline">{rfq.status.toUpperCase()}</Badge>
+            </div>
+            <p className="text-muted-foreground">Criado em {new Date(rfq.createdAt).toLocaleDateString('pt-BR')} • Vence em {new Date(rfq.dueDate).toLocaleDateString('pt-BR')}</p>
           </div>
-          <p className="text-muted-foreground">Criado em {new Date(rfq.createdAt).toLocaleDateString('pt-BR')} • Vence em {new Date(rfq.dueDate).toLocaleDateString('pt-BR')}</p>
+        </div>
+        
+        <div className="flex gap-2">
+          {availableSuppliers.length > 0 && (
+            <Dialog open={inviteDialogOpen} onOpenChange={setInviteDialogOpen}>
+              <DialogTrigger asChild>
+                <Button variant="outline" className="gap-2" data-testid="button-invite-more">
+                  <Users className="h-4 w-4" />
+                  Convidar Mais
+                </Button>
+              </DialogTrigger>
+              <DialogContent>
+                <DialogHeader>
+                  <DialogTitle>Convidar Fornecedores</DialogTitle>
+                  <DialogDescription>
+                    Selecione fornecedores adicionais para esta cotação
+                  </DialogDescription>
+                </DialogHeader>
+                <div className="space-y-3 max-h-[300px] overflow-y-auto py-4">
+                  {availableSuppliers.map((supplier: any) => (
+                    <div 
+                      key={supplier.id}
+                      onClick={() => {
+                        if (selectedInviteSuppliers.includes(supplier.id)) {
+                          setSelectedInviteSuppliers(selectedInviteSuppliers.filter(id => id !== supplier.id));
+                        } else {
+                          setSelectedInviteSuppliers([...selectedInviteSuppliers, supplier.id]);
+                        }
+                      }}
+                      className={`flex items-center gap-3 p-3 border rounded-xl cursor-pointer transition-all ${
+                        selectedInviteSuppliers.includes(supplier.id) 
+                          ? 'border-primary bg-primary/5' 
+                          : 'border-border hover:border-primary/50'
+                      }`}
+                    >
+                      <Checkbox checked={selectedInviteSuppliers.includes(supplier.id)} />
+                      <div>
+                        <Label className="font-medium cursor-pointer">{supplier.name}</Label>
+                        <p className="text-xs text-muted-foreground">{supplier.cnpj}</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <Button 
+                  onClick={() => inviteSuppliersMutation.mutate(selectedInviteSuppliers)}
+                  disabled={selectedInviteSuppliers.length === 0 || inviteSuppliersMutation.isPending}
+                  className="w-full"
+                >
+                  {inviteSuppliersMutation.isPending && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
+                  Convidar ({selectedInviteSuppliers.length})
+                </Button>
+              </DialogContent>
+            </Dialog>
+          )}
         </div>
       </div>
 
-      <Tabs defaultValue="compare" className="w-full">
+      <Tabs defaultValue="analysis" className="w-full">
         <TabsList className="w-full justify-start border-b rounded-none h-auto p-0 bg-transparent gap-6">
+          <TabsTrigger value="analysis"
+            className="rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent px-0 py-2"
+            data-testid="tab-analysis"
+          >
+            Análise Comparativa
+            {analysis?.summary?.suppliersResponded > 0 && (
+              <Badge className="ml-2 bg-green-500/20 text-green-700 hover:bg-green-500/20">
+                {analysis.summary.suppliersResponded} cotação(ões)
+              </Badge>
+            )}
+          </TabsTrigger>
           <TabsTrigger value="compare" disabled={receivedQuotes.length === 0}
             className="rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent px-0 py-2"
           >
-            Comparativo Inteligente
+            Comparativo Detalhado
             {receivedQuotes.length > 0 && <Badge className="ml-2 bg-primary/20 text-primary hover:bg-primary/20">{receivedQuotes.length}</Badge>}
           </TabsTrigger>
           <TabsTrigger value="quotes" 
@@ -128,6 +249,164 @@ export default function BuyerRFQDetail() {
         </TabsList>
 
         <div className="mt-6">
+        
+        <TabsContent value="analysis" className="space-y-6">
+          {analysisLoading ? (
+            <div className="flex items-center justify-center py-20">
+              <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+            </div>
+          ) : !analysis || analysis.summary?.suppliersResponded === 0 ? (
+            <div className="flex flex-col items-center justify-center py-16 text-center bg-secondary/20 rounded-lg border-2 border-dashed">
+              <div className="bg-background p-4 rounded-full mb-4">
+                <Clock className="h-8 w-8 text-muted-foreground" />
+              </div>
+              <h3 className="text-lg font-semibold">Aguardando Cotações</h3>
+              <p className="text-muted-foreground max-w-sm mt-2">
+                {invites.length} fornecedor(es) convidado(s). Assim que responderem, a análise aparecerá aqui.
+              </p>
+            </div>
+          ) : (
+            <>
+              <div className="grid md:grid-cols-3 gap-4">
+                <Card className="border-l-4 border-l-blue-500">
+                  <CardHeader className="pb-2">
+                    <CardDescription>Fornecedores Responderam</CardDescription>
+                    <CardTitle className="text-3xl">{analysis.summary.suppliersResponded}</CardTitle>
+                  </CardHeader>
+                </Card>
+                <Card className="border-l-4 border-l-green-500">
+                  <CardHeader className="pb-2">
+                    <CardDescription>Itens Cotados</CardDescription>
+                    <CardTitle className="text-3xl">{analysis.summary.itemsQuotedPercent}%</CardTitle>
+                  </CardHeader>
+                </Card>
+                <Card className="border-l-4 border-l-emerald-500">
+                  <CardHeader className="pb-2">
+                    <CardDescription>Melhor Total (melhores preços)</CardDescription>
+                    <CardTitle className="text-3xl text-emerald-600">
+                      R$ {parseFloat(analysis.summary.grandTotalBest).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                    </CardTitle>
+                  </CardHeader>
+                </Card>
+              </div>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2">
+                    <Trophy className="h-5 w-5 text-amber-500" />
+                    Sugestão de Pedidos por Fornecedor
+                  </CardTitle>
+                  <CardDescription>
+                    Baseado nos melhores preços por item, sugerimos os seguintes pedidos:
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  {analysis.suggestedOrders?.map((order: any, idx: number) => (
+                    <div key={idx} className="border rounded-xl p-4 bg-card">
+                      <div className="flex items-center justify-between mb-3">
+                        <div className="flex items-center gap-3">
+                          <div className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center text-primary font-bold">
+                            {order.supplierName?.charAt(0) || 'F'}
+                          </div>
+                          <div>
+                            <p className="font-semibold">{order.supplierName}</p>
+                            <p className="text-sm text-muted-foreground">{order.lines?.length || 0} itens</p>
+                          </div>
+                        </div>
+                        <div className="text-right">
+                          <p className="text-2xl font-bold text-emerald-600">
+                            R$ {order.totalAmount?.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="space-y-1 text-sm">
+                        {order.lines?.slice(0, 3).map((line: any, lineIdx: number) => (
+                          <div key={lineIdx} className="flex justify-between py-1 border-b last:border-0">
+                            <span>{line.name}</span>
+                            <span className="text-muted-foreground">
+                              {line.quantity} {line.unit} x R$ {line.unitPrice?.toFixed(2)}
+                            </span>
+                          </div>
+                        ))}
+                        {(order.lines?.length || 0) > 3 && (
+                          <p className="text-muted-foreground text-xs">
+                            + {order.lines.length - 3} item(s)
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </CardContent>
+                <CardFooter>
+                  <Button 
+                    className="w-full gap-2 h-12" 
+                    onClick={() => generateOrdersMutation.mutate()}
+                    disabled={generateOrdersMutation.isPending || rfq.status === 'closed'}
+                    data-testid="button-generate-orders"
+                  >
+                    {generateOrdersMutation.isPending ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <ShoppingCart className="h-5 w-5" />
+                    )}
+                    Gerar {analysis.suggestedOrders?.length || 0} Pedido(s) Automaticamente
+                  </Button>
+                </CardFooter>
+              </Card>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle>Análise Item a Item</CardTitle>
+                  <CardDescription>Comparação detalhada de cada item</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Item</TableHead>
+                        <TableHead>Qtd</TableHead>
+                        <TableHead>Cotações</TableHead>
+                        <TableHead>Melhor Preço</TableHead>
+                        <TableHead>Fornecedor</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {analysis.items?.map((item: any) => (
+                        <TableRow key={item.rfqItemId}>
+                          <TableCell className="font-medium">{item.name}</TableCell>
+                          <TableCell>{item.quantity} {item.unit}</TableCell>
+                          <TableCell>
+                            <Badge variant="outline">{item.quotedCount} cotação(ões)</Badge>
+                          </TableCell>
+                          <TableCell>
+                            {item.best ? (
+                              <span className="font-mono font-bold text-emerald-600">
+                                R$ {item.best.unitPrice?.toFixed(2)}
+                              </span>
+                            ) : (
+                              <span className="text-muted-foreground">-</span>
+                            )}
+                          </TableCell>
+                          <TableCell>
+                            {item.best ? (
+                              <div className="flex items-center gap-2">
+                                <CheckCircle2 className="h-4 w-4 text-emerald-500" />
+                                {item.best.supplierName}
+                              </div>
+                            ) : (
+                              <span className="text-muted-foreground">Sem cotação</span>
+                            )}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </CardContent>
+              </Card>
+            </>
+          )}
+        </TabsContent>
+
         <TabsContent value="overview" className="space-y-6">
           <Card>
             <CardHeader>
@@ -239,7 +518,6 @@ export default function BuyerRFQDetail() {
              </div>
           ) : (
           <div className="space-y-6">
-            {/* Cards de Resumo - AI Insights */}
             <div className="grid md:grid-cols-3 gap-4">
               {receivedQuotes.map((quote: any) => {
                 const score = calculateScore(quote);

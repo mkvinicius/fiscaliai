@@ -226,6 +226,82 @@ class ApiService {
   }> {
     return this.request(`/referral/validate/${code}`);
   }
+
+  // Quick RFQ - criar RFQ a partir de texto colado
+  async createQuickRfq(data: {
+    title?: string;
+    rawText: string;
+    dueDate?: string;
+    invitedSupplierOrgIds?: string[];
+  }): Promise<{
+    rfqId: string;
+    createdCount: number;
+    warnings: string[];
+    parsedItems: { name: string; quantity: number; unit: string }[];
+  }> {
+    return this.request('/rfqs/quick', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  }
+
+  // Convidar fornecedores para RFQ existente
+  async inviteSuppliersToRfq(rfqId: string, supplierOrgIds: string[]): Promise<{
+    message: string;
+    invitedCount: number;
+    skippedCount: number;
+  }> {
+    return this.request(`/rfqs/${rfqId}/invite`, {
+      method: 'POST',
+      body: JSON.stringify({ supplierOrgIds }),
+    });
+  }
+
+  // Análise comparativa de cotações
+  async getRfqAnalysis(rfqId: string): Promise<{
+    rfqId: string;
+    items: any[];
+    suggestedOrders: any[];
+    summary: {
+      suppliersResponded: number;
+      itemsQuotedPercent: number;
+      grandTotalBest: string;
+    };
+  }> {
+    return this.request(`/rfqs/${rfqId}/analysis`);
+  }
+
+  // Gerar pedidos a partir da análise
+  async generateOrdersFromRfq(rfqId: string): Promise<{
+    message: string;
+    orders: { orderId: string; supplierOrgId: string; totalAmount: string; itemsCount: number }[];
+  }> {
+    return this.request(`/rfqs/${rfqId}/generate-orders`, {
+      method: 'POST',
+    });
+  }
+
+  // Enviar pedido (marcar como enviado)
+  async sendOrder(orderId: string): Promise<{
+    message: string;
+    orderId: string;
+    supplierName: string;
+    copyText: string;
+  }> {
+    return this.request(`/orders/${orderId}/send`, {
+      method: 'POST',
+    });
+  }
+
+  // Supplier RFQs
+  async getSupplierRfqs(): Promise<any[]> {
+    return this.request('/supplier/rfqs');
+  }
+
+  // Supplier Quote Submit
+  async getSupplierRfqDetail(rfqId: string): Promise<any> {
+    return this.request(`/supplier/rfqs/${rfqId}`);
+  }
 }
 
 export const api = new ApiService();
