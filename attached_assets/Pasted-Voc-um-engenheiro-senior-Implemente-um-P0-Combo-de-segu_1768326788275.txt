@@ -1,0 +1,115 @@
+Você é um engenheiro senior. Implemente um “P0 Combo” de segurança multi-tenant + RBAC no backend (Express + TypeScript + Passport + Drizzle + PostgreSQL) usando a estrutura atual do projeto. NÃO mude o stack.
+
+OBJETIVO (P0):
+1) Blindar multi-tenant: usuário só acessa dados da(s) org(s) dele.
+2) Implementar RBAC real: buyer vs supplier + roles controlando leitura/escrita.
+3) Padronizar guards e aplicar nos endpoints críticos.
+
+CONTEXTO (o que já existe):
+- Auth via Passport (express-session) e cookies já persistem via connect-pg-simple
+- Tabelas: users, orgs (type = buyer|supplier), user_roles (userId, orgId, role), products, rfqs, rfq_items, rfq_invites, quotes, quote_items, purchase_orders, supplier_referrals, referral_registrations, credit_transactions
+- Rotas em server/routes.ts; camada de dados em server/storage.ts
+- Front usa /api/auth/me
+
+REGRAS DE SEGURANÇA (MVP):
+A) Org ativa
+- O backend não deve confiar em currentOrgId vindo do client.
+- A org ativa deve ficar na sessão: req.session.currentOrgId
+- Usuário só pode setar org ativa se existir user_roles para (userId, orgId)
+- Em toda request autenticada, o backend deve validar org selecionada e retornar 403 se inválida.
+
+B) Org type (buyer/supplier)
+- Buyer só pode acessar rotas buyer e recursos buyer.
+- Supplier só pode acessar rotas supplier e recursos supplier.
+- Rotas compartilhadas (/api/rfqs, /api/quotes, /api/orders) devem ter regras específicas:
+  - Buyer cria RFQ e lê RFQs da própria org.
+  - Supplier lê RFQ apenas se tiver convite (rfq_invites) para sua org.
+  - Supplier cria quote apenas se convidado; buyer lê quotes apenas de RFQs da sua org.
+  - Orders: buyer lê orders onde buyerOrgId = currentOrgId; supplier lê orders onde supplierOrgId = currentOrgId.
+  - Supplier nunca acessa products do buyer diretamente (apenas rfq_items do RFQ em que foi convidado).
+
+C) Roles (RBAC mínimo)
+- Buyer roles:
+  - buyer_owner, buyer_admin: full (criar/editar/deletar recursos buyer)
+  - buyer_operator: criar/editar products, rfqs, orders (sem ações “admin”)
+  - buyer_viewer: read-only
+- Supplier roles:
+  - supplier_owner, supplier_sales: responder RFQ (quotes), ver pipeline (orders), ver referrals
+  - supplier_viewer: read-only
+
+PERMISSÕES (simples, sem overkill):
+- Defina um mapa de permissões por ação (READ/WRITE) por recurso (PRODUCTS/RFQS/QUOTES/ORDERS/REFERRALS).
+- Alternativa aceitável: requireRole([...]) direto por endpoint, desde que cubra bem CREATE/UPDATE/DELETE.
+
+TAREFAS (entregue tudo pronto e aplicado):
+1) Criar endpoint para selecionar org ativa:
+- POST /api/orgs/select  body: { orgId: string }
+  - requireAuth
+  - valida user_roles (userId, orgId) existe
+  - seta req.session.currentOrgId = orgId
+  - retorna { ok: true, orgId }
+- GET /api/orgs/mine
+  - retorna lista de orgs acessíveis pelo user (join orgs + user_roles)
+
+2) Criar helpers/middlewares (em novo arquivo server/middleware/rbac.ts OU junto do routes.ts, escolha o mais limpo):
+- requireAuth (usar o existente ou manter)
+- requireOrgSelected: verifica req.session.currentOrgId existe e pertence ao user (consulta DB)
+- requireOrgType('buyer'|'supplier'): carrega org selecionada e valida org.type
+- requireRole([...roles]): valida role do user na org selecionada
+- helper getCurrentOrgId(req): retorna orgId validado
+- helper getUserRole(req): retorna role atual na org selecionada
+
+3) Aplicar guards nas rotas (routes.ts):
+- Buyer:
+  - /api/products (GET/POST/PATCH/DELETE): requireOrgType('buyer') + roles (viewer read-only; operator/admin write)
+  - /api/rfqs (GET/POST): requireOrgType('buyer') + roles adequadas
+  - /api/orders (GET/POST/PATCH status): requireOrgType('buyer') + roles adequadas
+  - /api/buyer/*: requireOrgType('buyer') (roles conforme necessário)
+- Supplier:
+  - /api/supplier/rfqs (GET): requireOrgType('supplier')
+  - /api/quotes (POST): requireOrgType('supplier') + requireRole(['supplier_owner','supplier_sales']) + checar convite
+  - /api/supplier/orders (GET): requireOrgType('supplier')
+  - /api/referrals/*: requireOrgType('supplier') + roles adequadas
+- Rotas compartilhadas:
+  - GET /api/rfqs/:id:
+     - buyer: só se rfqs.orgId == buyerOrgId
+     - supplier: só se existir rfq_invites(rfqId, supplierOrgId=currentOrgId)
+  - GET /api/quotes/rfq/:id:
+     - buyer: só se rfq.orgId == buyerOrgId
+     - supplier: só se convidado naquele rfqId
+
+4) Corrigir camada de dados (storage.ts) ou queries nas rotas:
+- Garantir que toda query tenha filtro por org:
+  - products: products.orgId = buyerOrgId
+  - rfqs: rfqs.orgId = buyerOrgId
+  - orders: buyerOrgId/supplierOrgId conforme o caso
+  - quotes: supplierOrgId = current supplier org; buyer lê via rfqId pertencente ao buyer
+- Para operações que criam múltiplos registros (RFQ + items + invites; Quote + items):
+  - Use transação do Drizzle (ou equivalente disponível) para não ficar inconsistente.
+
+5) Corrigir o risco “troca de org sem verificação”:
+- Remover qualquer lógica no front/back que aceite orgId arbitrário sem validação.
+- Se existir header/cookie/localStorage com currentOrgId, ignore no backend; backend manda a regra.
+
+6) Padrão de erros:
+- Retornar 401 se não autenticado
+- Retornar 403 se autenticado mas sem permissão/tenant inválido
+- Mensagens curtas e claras (sem vazar dados)
+
+ENTREGÁVEIS:
+A) Diff completo dos arquivos alterados (routes.ts, storage.ts, auth.ts se necessário, novos middlewares)
+B) Lista de rotas com seus guards (tabela ou bullets)
+C) 12 testes manuais (curl ou descrição), incluindo:
+   - user tentando setar org que não pertence -> 403
+   - buyer tentando POST /api/quotes -> 403
+   - supplier tentando GET /api/products -> 403
+   - supplier tentando abrir RFQ sem convite -> 403
+   - buyer tentando ver order de outra org -> 403
+   - viewer tentando POST -> 403
+D) Observações de migração front (se precisar):
+   - Se o front precisar chamar /api/orgs/mine e /api/orgs/select, descreva rapidamente onde encaixar.
+
+IMPORTANTE:
+- Não invente endpoints que não existem fora dos descritos.
+- Não quebre o fluxo atual de login (/api/auth/me etc.).
+- Se algum endpoint existente conflitar, ajuste mantendo compatibilidade e explique.

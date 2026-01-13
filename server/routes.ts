@@ -314,6 +314,25 @@ export async function registerRoutes(
     }
   });
 
+  // GET /api/orgs/mine - Alias for GET /api/orgs (explicit endpoint per P0 spec)
+  app.get("/api/orgs/mine", requireAuth, async (req, res) => {
+    try {
+      const user = req.user!;
+      const orgs = await storage.getUserOrgs(user.id);
+      const roles = await storage.getUserRoles(user.id);
+      
+      const orgsWithRoles = orgs.map(org => ({
+        ...org,
+        role: roles.find(r => r.orgId === org.id)?.role
+      }));
+      
+      res.json(orgsWithRoles);
+    } catch (error) {
+      console.error("Get orgs error:", error);
+      res.status(500).json({ message: "Erro ao buscar organizações" });
+    }
+  });
+
   // ===== PRODUCTS (Buyer only) =====
   
   app.get("/api/products", requireAuth, requireOrgSelected, requireOrgType('buyer'), async (req, res) => {
@@ -505,6 +524,54 @@ export async function registerRoutes(
 
     await storage.updateRfqStatus(id, status);
     res.json({ message: "Status atualizado" });
+  });
+
+  // ===== SUPPLIER RFQs (RFQs where supplier was invited) =====
+  
+  app.get("/api/supplier/rfqs", requireAuth, requireOrgSelected, requireOrgType('supplier'), async (req, res) => {
+    try {
+      const orgId = getSessionOrgId(req, res);
+      if (!orgId) return;
+
+      // Get all invites for this supplier
+      const invites = await storage.getSupplierInvites(orgId);
+      
+      // Get RFQ details for each invite
+      const rfqsWithDetails = await Promise.all(
+        invites.map(async (invite) => {
+          const rfq = await storage.getRfq(invite.rfqId);
+          if (!rfq) return null;
+          
+          const items = await storage.getRfqItems(invite.rfqId);
+          const buyerOrg = await storage.getOrg(rfq.orgId);
+          
+          // Check if supplier already submitted a quote
+          const quotes = await storage.getQuotesByRfq(invite.rfqId);
+          const myQuote = quotes.find(q => q.supplierOrgId === orgId);
+          
+          return {
+            ...rfq,
+            items,
+            buyerOrg: buyerOrg ? { id: buyerOrg.id, name: buyerOrg.name } : null,
+            invite: {
+              id: invite.id,
+              status: invite.status,
+              sentAt: invite.sentAt,
+              viewedAt: invite.viewedAt,
+            },
+            hasQuoted: !!myQuote,
+            myQuoteId: myQuote?.id || null,
+            myQuoteStatus: myQuote?.status || null,
+          };
+        })
+      );
+
+      // Filter out nulls and return
+      res.json(rfqsWithDetails.filter(Boolean));
+    } catch (error) {
+      console.error("Get supplier RFQs error:", error);
+      res.status(500).json({ message: "Erro ao buscar RFQs" });
+    }
   });
 
   // ===== QUOTES (Supplier creates; Buyer reads for their RFQs) =====
@@ -1137,8 +1204,10 @@ export async function registerRoutes(
 
       const movement = await storage.createStockMovement({
         productId,
+        orgId,
         type,
         quantity,
+        date: new Date(),
         notes: reason,
       });
 
