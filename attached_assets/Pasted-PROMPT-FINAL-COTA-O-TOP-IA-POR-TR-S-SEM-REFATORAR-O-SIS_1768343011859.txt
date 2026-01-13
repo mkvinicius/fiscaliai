@@ -1,0 +1,228 @@
+PROMPT FINAL — “COTAÇÃO TOP + IA POR TRÁS” (SEM REFATORAR O SISTEMA)
+
+Você é um engenheiro senior e product engineer. Objetivo: finalizar o MVP do SaaS de cotações B2B do jeito abaixo, SEM refatorar tudo. Apenas adicione o que falta e faça ajustes pontuais.
+
+REGRAS DE OURO (OBRIGATÓRIO)
+1) NÃO mudar stack (React+Vite+TS + Express+TS + Postgres + Drizzle + sessions + Stripe já existente)
+2) NÃO reescrever módulos existentes; sem “arquitetura nova”
+3) NÃO alterar schema de tabelas principais (rfqs, rfq_items, rfq_invites, quotes, quote_items, purchase_orders, products) a menos que seja indispensável
+4) Preferir ADD endpoints e componentes novos ao invés de alterar os antigos
+5) Tudo deve respeitar multi-tenant + RBAC já implementados (requireAuth, requireOrgSelected, requireBuyerWrite, requireSupplierWrite)
+6) Features incompletas (messages/threads) NÃO mexer. Se necessário, apenas manter ocultas no menu (mas não é o foco)
+
+========================================================
+VISÃO DO PRODUTO (O QUE O SISTEMA DEVE FAZER)
+========================================================
+
+FLUXO DO COMPRADOR (buyer)
+A) “Colar Lista” (Quick RFQ)
+- Comprador cola uma lista com 20/100 itens (texto).
+- O sistema interpreta e cria uma RFQ automaticamente (com itens).
+- O comprador seleciona “fornecedores cadastrados” (ou todos) e dispara os convites em 1 clique.
+
+B) “Receber Cotações”
+- Fornecedores respondem a RFQ.
+- O comprador vê uma lista: “cotação recebida de X fornecedores”.
+
+C) “IA comparar automaticamente”
+- O sistema cria um “Comparativo automático”:
+  1) Melhor preço por item (global)
+  2) Sugestão de “pedido por fornecedor” (itens agrupados por fornecedor mais barato)
+- O comprador só confere e dá OK.
+
+D) “Gerar pedidos e disparar”
+- Ao aprovar, o sistema gera purchase_orders separados por fornecedor.
+- “Disparar pedido” (MVP): pode ser status “sent” + (opcional) gerar texto pronto para copiar/colar no WhatsApp/email.
+
+FLUXO DO FORNECEDOR (supplier)
+- Fornecedor entra e vê “RFQs recebidas”.
+- Abre RFQ, preenche preços e envia.
+- NÃO deve ver concorrentes (já corrigido).
+- Pode ver “meus pedidos” depois.
+
+========================================================
+ENTREGAS OBRIGATÓRIAS (IMPLEMENTAR)
+========================================================
+
+[1] QUICK RFQ: colar lista e criar RFQ automática
+Backend:
+- Criar endpoint NOVO:
+  POST /api/rfqs/quick
+  Guards: requireAuth + requireOrgSelected + requireBuyerWrite
+  Body: {
+    title?: string,
+    rawText: string,
+    dueDate?: string,
+    invitedSupplierOrgIds?: string[] // se vier vazio, permitir criar sem invites e convidar depois
+  }
+
+Parsing (SEM LLM por enquanto, para custo baixo e robustez):
+- Split por linhas, trim, remover vazias
+- Extrair qty: primeiro número (default 1)
+- Extrair unidade: kg, g, un, unidade, pct, cx, caixa, fardo, litro, litros, ml
+- Nome: resto do texto
+- Se linha inválida: adicionar em warnings e pular
+
+Criação (sem mexer no schema):
+- Em transação:
+  1) Criar RFQ em rfqs
+  2) Para cada item parseado:
+     - Se rfq_items exige productId:
+       - Criar um product “temporário” com name e orgId do buyer (sku opcional vazio), e usar seu id em rfq_items
+     - Criar rfq_item com quantity e unit (se existir campo), ou armazenar unit/qty em campos existentes; se não existir, usar notes/metadata se houver
+  3) Se invitedSupplierOrgIds existir, criar rfq_invites para cada supplier
+- Retornar: { rfqId, createdCount, warnings[] }
+
+Frontend:
+- Na tela de criar RFQ (/app/buyer/rfqs/new), adicionar modo “Colar lista”
+  - Textarea grande
+  - Botão “Gerar RFQ”
+  - Mostrar preview simples de itens parseados e warnings
+  - Botão “Confirmar e Criar”
+  - Após criar, redirecionar para /app/buyer/rfqs/:id
+- Alteração mínima: não redesenhar layout inteiro
+
+[2] DISPARO para fornecedores (convite em massa)
+Backend:
+- Reaproveitar invites já existentes. Se não houver endpoint para convidar em RFQ existente, criar:
+  POST /api/rfqs/:id/invite
+  Body: { supplierOrgIds: string[] }
+  Guards: requireAuth + requireOrgSelected + requireBuyerWrite
+  Regras:
+  - RFQ precisa pertencer ao buyer
+  - Criar convites para suppliers (ignorar duplicados)
+  - status inicial: 'pending'
+Frontend:
+- Em /app/buyer/rfqs/:id
+  - Botão “Convidar fornecedores”
+  - Seleção multi (lista de suppliers)
+  - Enviar
+
+[3] RECEBER/STATUS de cotações (visão rápida)
+Backend:
+- Garantir que quando supplier envia quote:
+  - status do invite vira 'quoted' (se já não muda)
+  - quote status muda para 'submitted' (ou equivalente) quando enviado
+Se não existir endpoint separado, implementar um:
+  POST /api/quotes/:id/submit
+  Guards: requireAuth + requireOrgSelected + requireSupplierWrite
+  - valida quote pertence ao supplier org
+  - seta status = 'submitted' e submittedAt
+Frontend:
+- Supplier RFQ detail: botão “Enviar cotação”
+- Buyer RFQ detail: lista de quotes recebidas (count + status)
+
+[4] COMPARATIVO AUTOMÁTICO (“IA por trás” sem LLM)
+Implementar um motor determinístico (barato) que gera:
+- Melhor preço por item
+- Sugestão de pedidos por fornecedor
+
+Backend:
+- Criar endpoint NOVO:
+  GET /api/rfqs/:id/analysis
+  Guards: requireAuth + requireOrgSelected
+  Regras:
+  - Buyer: rfq pertence ao buyer
+  - Supplier: se convidado, pode ver apenas analysis limitada dos próprios itens (opcional). MVP: apenas buyer.
+Retorno:
+{
+  rfqId,
+  items: [
+    {
+      rfqItemId,
+      name,
+      quantity,
+      unit,
+      best: { supplierOrgId, supplierName, unitPrice, totalForItem },
+      allQuotes: [{ supplierOrgId, supplierName, unitPrice, totalForItem }]
+    }
+  ],
+  suggestedOrders: [
+    {
+      supplierOrgId,
+      supplierName,
+      totalAmount,
+      lines: [{ rfqItemId, name, quantity, unit, unitPrice, totalForItem }]
+    }
+  ],
+  summary: {
+    suppliersResponded,
+    itemsQuotedPercent,
+    grandTotalBest
+  }
+}
+
+Como calcular:
+- Base: rfq_items
+- Para cada rfqItemId, buscar quote_items correspondentes (via quoteId) e supplierOrgId
+- unitPrice: quote_item.price
+- totalForItem = unitPrice * quantity
+- best = menor unitPrice (ou menor totalForItem)
+- suggestedOrders = agrupar por supplier do best
+
+Observação:
+- Se algum item não tiver preço de algum supplier: marcar como “não cotado”
+- Não falhar se faltarem cotações
+
+Frontend:
+- Em /app/buyer/rfqs/:id, criar aba “Comparativo (Auto)”
+  - tabela por item com colunas: item, qty, melhor fornecedor, melhor preço, variação
+  - botão “Gerar pedidos sugeridos”
+
+[5] GERAR PEDIDOS POR FORNECEDOR + “DISPARAR”
+Backend:
+- Criar endpoint:
+  POST /api/rfqs/:id/generate-orders
+  Guards: requireAuth + requireOrgSelected + requireBuyerWrite
+  Body: { mode?: 'best' } (por enquanto só best)
+  Regras:
+  - Deve existir pelo menos 1 quote submitted
+  - Gerar purchase_orders separados por supplierOrgId usando suggestedOrders do analysis
+  - Em transação: criar orders e linhas (se tabela de linhas não existir, usar o campo items JSON que já existe)
+  - status inicial: 'draft' ou 'generated'
+
+- Criar endpoint:
+  POST /api/orders/:id/send
+  Guards: requireAuth + requireOrgSelected + requireBuyerWrite
+  - muda status para 'sent'
+  - retorna um “texto pronto” do pedido (para copiar e colar no WhatsApp/email):
+    Exemplo:
+    "PEDIDO #123
+     - Item A ... qty ... preço ...
+     - Item B ...
+     Total: R$ ..."
+
+Frontend:
+- Após gerar pedidos, mostrar lista por fornecedor
+- Botão “Enviar pedidos”:
+  - chama /send para cada order
+  - mostra texto pronto para copiar
+
+[6] DADOS DE TESTE (para testar rápido)
+Criar seed ou script simples (sem mexer muito) que garanta:
+- 1 buyer test (buyer@test.com / 123456) com org buyer
+- 1 supplier test (supplier@test.com / 123456) com org supplier
+- 3 suppliers fake (opcional) para testar comparativo
+- Um RFQ exemplo com 5 itens e invites (opcional)
+
+========================================================
+RESTRIÇÕES DE CUSTO E ESCOPO
+========================================================
+- Não implementar LLM de verdade agora. “IA por trás” = engine determinística + parser de texto.
+- Notificações (WhatsApp/email) ficam para etapa 2. No MVP, só status + texto pronto para copiar.
+- Estoque é “plus”, não mexer.
+
+========================================================
+ENTREGÁVEIS FINAIS
+========================================================
+1) Diff unified SOMENTE dos arquivos alterados
+2) Lista de endpoints novos e como testar (curl)
+3) Passo a passo de teste end-to-end:
+   buyer: colar lista -> convidar supplier -> ver quote -> ver analysis -> gerar pedidos -> send
+   supplier: ver RFQ -> preencher quote -> submit
+4) Confirmar que você NÃO refatorou o projeto inteiro e NÃO mudou schema principal (a menos que inevitável; se mudar, explique por quê e qual migração)
+
+IMPORTANTE:
+- Mantenha consistência com multi-tenant/RBAC já implementados.
+- Use transações onde criar múltiplas linhas.
+- NÃO tocar em messages/threads/stock.

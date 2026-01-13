@@ -527,6 +527,443 @@ export async function registerRoutes(
     res.json({ message: "Status atualizado" });
   });
 
+  // ===== QUICK RFQ: Colar lista e criar RFQ automática =====
+  
+  app.post("/api/rfqs/quick", requireAuth, requireOrgSelected, requireBuyerWrite, async (req, res) => {
+    try {
+      const orgId = req.currentOrg!.id;
+      const { title, rawText, dueDate, invitedSupplierOrgIds } = req.body;
+
+      if (!rawText || typeof rawText !== 'string' || rawText.trim().length === 0) {
+        return res.status(400).json({ message: "rawText é obrigatório" });
+      }
+
+      // Parser determinístico (sem LLM)
+      const lines = rawText.split('\n').map(l => l.trim()).filter(l => l.length > 0);
+      const warnings: string[] = [];
+      const parsedItems: { name: string; quantity: number; unit: string; notes?: string }[] = [];
+
+      const unitPatterns = /^(kg|g|un|unidade|unidades|pct|cx|caixa|caixas|fardo|fardos|litro|litros|l|ml)\b/i;
+      
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        
+        // Tentar extrair quantidade (primeiro número da linha)
+        const qtyMatch = line.match(/^(\d+(?:[.,]\d+)?)\s*/);
+        let quantity = 1;
+        let rest = line;
+        
+        if (qtyMatch) {
+          quantity = parseFloat(qtyMatch[1].replace(',', '.')) || 1;
+          rest = line.substring(qtyMatch[0].length).trim();
+        }
+        
+        // Tentar extrair unidade
+        let unit = 'un';
+        const unitMatch = rest.match(unitPatterns);
+        if (unitMatch) {
+          unit = unitMatch[1].toLowerCase();
+          rest = rest.substring(unitMatch[0].length).trim();
+        }
+        
+        // Nome é o resto
+        const name = rest.trim();
+        
+        if (!name || name.length < 2) {
+          warnings.push(`Linha ${i + 1}: "${line}" - nome inválido, ignorada`);
+          continue;
+        }
+        
+        parsedItems.push({ name, quantity, unit });
+      }
+
+      if (parsedItems.length === 0) {
+        return res.status(400).json({ 
+          message: "Nenhum item válido encontrado", 
+          warnings 
+        });
+      }
+
+      // Criar em transação: RFQ + produtos temporários + items + invites
+      const rfq = await storage.createRfq({
+        orgId,
+        title: title || `Cotação Rápida ${new Date().toLocaleDateString('pt-BR')}`,
+        dueDate: dueDate ? new Date(dueDate) : new Date(Date.now() + 7 * 24 * 60 * 60 * 1000), // 7 dias default
+        status: 'draft',
+      });
+
+      let createdCount = 0;
+      for (const item of parsedItems) {
+        // Criar produto temporário
+        const product = await storage.createProduct({
+          orgId,
+          name: item.name,
+          sku: `QUICK-${Date.now()}-${createdCount}`,
+          unit: item.unit,
+          minQty: 0,
+          currentQty: 0,
+        });
+
+        // Criar rfq_item
+        await storage.createRfqItem({
+          rfqId: rfq.id,
+          productId: product.id,
+          quantity: item.quantity,
+          unit: item.unit,
+          notes: item.notes,
+        });
+        createdCount++;
+      }
+
+      // Criar invites se fornecido
+      if (invitedSupplierOrgIds && Array.isArray(invitedSupplierOrgIds)) {
+        for (const supplierId of invitedSupplierOrgIds) {
+          await storage.createRfqInvite({
+            rfqId: rfq.id,
+            supplierOrgId: supplierId,
+            status: 'pending',
+          });
+        }
+      }
+
+      res.json({ 
+        rfqId: rfq.id, 
+        createdCount, 
+        warnings,
+        parsedItems // para preview no frontend
+      });
+    } catch (error) {
+      console.error("Quick RFQ error:", error);
+      res.status(500).json({ message: "Erro ao criar RFQ rápida" });
+    }
+  });
+
+  // ===== INVITE: Convidar fornecedores para RFQ existente =====
+  
+  app.post("/api/rfqs/:id/invite", requireAuth, requireOrgSelected, requireBuyerWrite, async (req, res) => {
+    try {
+      const orgId = req.currentOrg!.id;
+      const { id } = req.params;
+      const { supplierOrgIds } = req.body;
+
+      // Verificar ownership
+      const rfq = await storage.getRfqByIdForBuyer(id, orgId);
+      if (!rfq) {
+        return res.status(404).json({ message: "RFQ não encontrada" });
+      }
+
+      if (!supplierOrgIds || !Array.isArray(supplierOrgIds) || supplierOrgIds.length === 0) {
+        return res.status(400).json({ message: "supplierOrgIds é obrigatório" });
+      }
+
+      // Buscar invites existentes para ignorar duplicados
+      const existingInvites = await storage.getRfqInvites(id);
+      const existingSupplierIds = new Set(existingInvites.map(inv => inv.supplierOrgId));
+
+      let invitedCount = 0;
+      for (const supplierId of supplierOrgIds) {
+        if (!existingSupplierIds.has(supplierId)) {
+          await storage.createRfqInvite({
+            rfqId: id,
+            supplierOrgId: supplierId,
+            status: 'pending',
+          });
+          invitedCount++;
+        }
+      }
+
+      res.json({ 
+        message: `${invitedCount} fornecedor(es) convidado(s)`,
+        invitedCount,
+        skippedCount: supplierOrgIds.length - invitedCount
+      });
+    } catch (error) {
+      console.error("Invite error:", error);
+      res.status(500).json({ message: "Erro ao convidar fornecedores" });
+    }
+  });
+
+  // ===== ANALYSIS: Comparativo automático de cotações =====
+  
+  app.get("/api/rfqs/:id/analysis", requireAuth, requireOrgSelected, async (req, res) => {
+    try {
+      const orgId = req.currentOrg!.id;
+      const orgType = req.currentOrg!.type;
+      const { id } = req.params;
+
+      // Verificar acesso
+      if (orgType === 'buyer') {
+        const rfq = await storage.getRfqByIdForBuyer(id, orgId);
+        if (!rfq) {
+          return res.status(404).json({ message: "RFQ não encontrada" });
+        }
+      } else {
+        // Supplier: apenas se convidado
+        const invite = await storage.getValidSupplierInvite(id, orgId);
+        if (!invite) {
+          return res.status(404).json({ message: "RFQ não encontrada" });
+        }
+      }
+
+      // Buscar dados
+      const rfq = await storage.getRfq(id);
+      const rfqItems = await storage.getRfqItems(id);
+      const allQuotes = await storage.getQuotesByRfq(id);
+      const submittedQuotes = allQuotes.filter(q => q.status === 'submitted');
+
+      // Mapear quote items por rfqItemId e supplierOrgId
+      const quoteItemsMap: Map<string, Map<string, { price: number; supplierOrgId: string; supplierName: string }>> = new Map();
+      
+      for (const quote of submittedQuotes) {
+        const supplier = await storage.getOrg(quote.supplierOrgId);
+        const supplierName = supplier?.name || 'Fornecedor';
+        const quoteItems = await storage.getQuoteItems(quote.id);
+        
+        for (const qi of quoteItems) {
+          if (!quoteItemsMap.has(qi.rfqItemId)) {
+            quoteItemsMap.set(qi.rfqItemId, new Map());
+          }
+          quoteItemsMap.get(qi.rfqItemId)!.set(quote.supplierOrgId, {
+            price: parseFloat(qi.price),
+            supplierOrgId: quote.supplierOrgId,
+            supplierName
+          });
+        }
+      }
+
+      // Análise por item
+      const itemsAnalysis = await Promise.all(rfqItems.map(async (item) => {
+        const product = await storage.getProduct(item.productId);
+        const quotesForItem = quoteItemsMap.get(item.id) || new Map();
+        
+        const allQuotesData = Array.from(quotesForItem.values()).map(q => ({
+          supplierOrgId: q.supplierOrgId,
+          supplierName: q.supplierName,
+          unitPrice: q.price,
+          totalForItem: q.price * item.quantity
+        }));
+        
+        // Ordenar por preço
+        allQuotesData.sort((a, b) => a.unitPrice - b.unitPrice);
+        
+        const best = allQuotesData.length > 0 ? allQuotesData[0] : null;
+        
+        return {
+          rfqItemId: item.id,
+          name: product?.name || 'Item',
+          quantity: item.quantity,
+          unit: item.unit,
+          best,
+          allQuotes: allQuotesData,
+          quotedCount: allQuotesData.length
+        };
+      }));
+
+      // Sugestão de pedidos por fornecedor (agrupar por best supplier)
+      const ordersBySupplier: Map<string, { 
+        supplierOrgId: string; 
+        supplierName: string; 
+        totalAmount: number; 
+        lines: any[] 
+      }> = new Map();
+
+      for (const item of itemsAnalysis) {
+        if (item.best) {
+          if (!ordersBySupplier.has(item.best.supplierOrgId)) {
+            ordersBySupplier.set(item.best.supplierOrgId, {
+              supplierOrgId: item.best.supplierOrgId,
+              supplierName: item.best.supplierName,
+              totalAmount: 0,
+              lines: []
+            });
+          }
+          const order = ordersBySupplier.get(item.best.supplierOrgId)!;
+          order.totalAmount += item.best.totalForItem;
+          order.lines.push({
+            rfqItemId: item.rfqItemId,
+            name: item.name,
+            quantity: item.quantity,
+            unit: item.unit,
+            unitPrice: item.best.unitPrice,
+            totalForItem: item.best.totalForItem
+          });
+        }
+      }
+
+      const suggestedOrders = Array.from(ordersBySupplier.values());
+      const grandTotalBest = suggestedOrders.reduce((sum, o) => sum + o.totalAmount, 0);
+      const itemsQuoted = itemsAnalysis.filter(i => i.quotedCount > 0).length;
+
+      res.json({
+        rfqId: id,
+        items: itemsAnalysis,
+        suggestedOrders,
+        summary: {
+          suppliersResponded: submittedQuotes.length,
+          itemsQuotedPercent: rfqItems.length > 0 ? Math.round((itemsQuoted / rfqItems.length) * 100) : 0,
+          grandTotalBest: grandTotalBest.toFixed(2)
+        }
+      });
+    } catch (error) {
+      console.error("Analysis error:", error);
+      res.status(500).json({ message: "Erro ao gerar análise" });
+    }
+  });
+
+  // ===== GENERATE ORDERS: Gerar pedidos por fornecedor =====
+  
+  app.post("/api/rfqs/:id/generate-orders", requireAuth, requireOrgSelected, requireBuyerWrite, async (req, res) => {
+    try {
+      const orgId = req.currentOrg!.id;
+      const { id } = req.params;
+
+      // Verificar ownership
+      const rfq = await storage.getRfqByIdForBuyer(id, orgId);
+      if (!rfq) {
+        return res.status(404).json({ message: "RFQ não encontrada" });
+      }
+
+      // Buscar análise
+      const rfqItems = await storage.getRfqItems(id);
+      const allQuotes = await storage.getQuotesByRfq(id);
+      const submittedQuotes = allQuotes.filter(q => q.status === 'submitted');
+
+      if (submittedQuotes.length === 0) {
+        return res.status(400).json({ message: "Nenhuma cotação recebida para gerar pedidos" });
+      }
+
+      // Calcular melhores preços por item
+      const quoteItemsMap: Map<string, { price: number; supplierOrgId: string; quoteId: string }[]> = new Map();
+      
+      for (const quote of submittedQuotes) {
+        const quoteItems = await storage.getQuoteItems(quote.id);
+        for (const qi of quoteItems) {
+          if (!quoteItemsMap.has(qi.rfqItemId)) {
+            quoteItemsMap.set(qi.rfqItemId, []);
+          }
+          quoteItemsMap.get(qi.rfqItemId)!.push({
+            price: parseFloat(qi.price),
+            supplierOrgId: quote.supplierOrgId,
+            quoteId: quote.id
+          });
+        }
+      }
+
+      // Agrupar por melhor fornecedor
+      const ordersBySupplier: Map<string, { 
+        supplierOrgId: string; 
+        quoteId: string;
+        items: any[]; 
+        totalAmount: number 
+      }> = new Map();
+
+      for (const item of rfqItems) {
+        const quotes = quoteItemsMap.get(item.id) || [];
+        if (quotes.length === 0) continue;
+        
+        // Ordenar por preço
+        quotes.sort((a, b) => a.price - b.price);
+        const best = quotes[0];
+        
+        if (!ordersBySupplier.has(best.supplierOrgId)) {
+          ordersBySupplier.set(best.supplierOrgId, {
+            supplierOrgId: best.supplierOrgId,
+            quoteId: best.quoteId,
+            items: [],
+            totalAmount: 0
+          });
+        }
+        
+        const order = ordersBySupplier.get(best.supplierOrgId)!;
+        const product = await storage.getProduct(item.productId);
+        const lineTotal = best.price * item.quantity;
+        
+        order.items.push({
+          productId: item.productId,
+          productName: product?.name || 'Item',
+          quantity: item.quantity,
+          unit: item.unit,
+          unitPrice: best.price,
+          total: lineTotal
+        });
+        order.totalAmount += lineTotal;
+      }
+
+      // Criar purchase orders
+      const createdOrders: any[] = [];
+      for (const [supplierId, orderData] of Array.from(ordersBySupplier.entries())) {
+        const purchaseOrder = await storage.createPurchaseOrder({
+          buyerOrgId: orgId,
+          supplierOrgId: supplierId,
+          rfqId: id,
+          quoteId: orderData.quoteId,
+          items: orderData.items,
+          totalAmount: orderData.totalAmount.toFixed(2),
+          status: 'draft',
+        });
+        createdOrders.push({
+          orderId: purchaseOrder.id,
+          supplierOrgId: supplierId,
+          totalAmount: orderData.totalAmount.toFixed(2),
+          itemsCount: orderData.items.length
+        });
+      }
+
+      // Atualizar status da RFQ
+      await storage.updateRfqStatus(id, 'closed');
+
+      res.json({
+        message: `${createdOrders.length} pedido(s) gerado(s)`,
+        orders: createdOrders
+      });
+    } catch (error) {
+      console.error("Generate orders error:", error);
+      res.status(500).json({ message: "Erro ao gerar pedidos" });
+    }
+  });
+
+  // ===== SEND ORDER: Marcar pedido como enviado + gerar texto =====
+  
+  app.post("/api/orders/:id/send", requireAuth, requireOrgSelected, requireBuyerWrite, async (req, res) => {
+    try {
+      const orgId = req.currentOrg!.id;
+      const { id } = req.params;
+
+      // Verificar ownership
+      const order = await storage.getPurchaseOrderByIdForBuyer(id, orgId);
+      if (!order) {
+        return res.status(404).json({ message: "Pedido não encontrado" });
+      }
+
+      // Atualizar status
+      await storage.updatePurchaseOrderStatus(id, 'sent', req.user!.id);
+
+      // Gerar texto para copiar
+      const supplier = await storage.getOrg(order.supplierOrgId);
+      const items = order.items as any[];
+      
+      let text = `*PEDIDO #${order.id.substring(0, 8).toUpperCase()}*\n`;
+      text += `Data: ${new Date().toLocaleDateString('pt-BR')}\n\n`;
+      text += `*Itens:*\n`;
+      
+      for (const item of items) {
+        text += `• ${item.productName || 'Item'} - ${item.quantity} ${item.unit || 'un'} x R$ ${item.unitPrice?.toFixed(2) || '0.00'} = R$ ${item.total?.toFixed(2) || '0.00'}\n`;
+      }
+      
+      text += `\n*Total: R$ ${parseFloat(order.totalAmount).toFixed(2)}*`;
+
+      res.json({
+        message: "Pedido enviado",
+        orderId: order.id,
+        supplierName: supplier?.name || 'Fornecedor',
+        copyText: text
+      });
+    } catch (error) {
+      console.error("Send order error:", error);
+      res.status(500).json({ message: "Erro ao enviar pedido" });
+    }
+  });
+
   // ===== SUPPLIER RFQs (RFQs where supplier was invited) =====
   
   app.get("/api/supplier/rfqs", requireAuth, requireOrgSelected, requireOrgType('supplier'), async (req, res) => {
