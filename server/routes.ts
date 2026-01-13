@@ -1,12 +1,30 @@
-import type { Express } from "express";
+import type { Express, Request, Response } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
-import { requireAuth, hashPassword } from "./auth";
+import { 
+  requireAuth, 
+  hashPassword, 
+  requireOrgSelected, 
+  requireOrgType, 
+  requireBuyerWrite,
+  requireSupplierWrite,
+  validateAndSetOrg 
+} from "./auth";
 import passport from "passport";
 import { z } from "zod";
 import { insertUserSchema, insertOrgSchema, insertProductSchema, insertRfqSchema, insertQuoteSchema, insertPurchaseOrderSchema } from "@shared/schema";
 import { stripeService } from "./stripeService";
 import { getStripePublishableKey } from "./stripeClient";
+
+// Helper: get org ID from session, returns null and sends 403 if not set
+function getSessionOrgId(req: Request, res: Response): string | null {
+  const orgId = req.session?.currentOrgId;
+  if (!orgId) {
+    res.status(403).json({ message: "Nenhuma organização selecionada" });
+    return null;
+  }
+  return orgId;
+}
 
 // Generate unique referral code from org name
 function generateReferralCode(orgName: string): string {
@@ -172,14 +190,25 @@ export async function registerRoutes(
           return acc;
         }, {} as Record<string, string>);
 
-        // Get current org
+        // Get current org and set in session
         const org = user.currentOrgId ? await storage.getOrg(user.currentOrgId) : null;
+        
+        if (org) {
+          const result = await validateAndSetOrg(req, user.id, org.id);
+          if (!result.success) {
+            req.session.currentOrgId = undefined;
+            req.session.currentOrgType = undefined;
+            req.session.currentRole = undefined;
+          }
+        }
 
         const userResponse = {
           id: user.id,
           email: user.email,
           name: user.name,
           currentOrgId: user.currentOrgId,
+          currentOrgType: req.session.currentOrgType,
+          currentRole: req.session.currentRole,
           roles: rolesMap,
         };
 
@@ -221,51 +250,92 @@ export async function registerRoutes(
     res.json({ user: userResponse, org });
   });
 
-  // Switch organization
+  // Switch organization (legacy, redirects to /api/orgs/select)
   app.post("/api/auth/switch-org/:orgId", requireAuth, async (req, res) => {
     const { orgId } = req.params;
     const user = req.user!;
 
-    // Check if user has access to this org
-    const roles = await storage.getUserRoles(user.id);
-    const hasAccess = roles.some(r => r.orgId === orgId);
-
-    if (!hasAccess) {
-      return res.status(403).json({ message: "Acesso negado" });
+    const result = await validateAndSetOrg(req, user.id, orgId);
+    if (!result.success) {
+      return res.status(403).json({ message: result.error });
     }
 
     await storage.updateUserCurrentOrg(user.id, orgId);
-    const org = await storage.getOrg(orgId);
-
-    res.json({ org });
+    res.json({ org: result.org, role: result.role });
   });
 
-  // ===== PRODUCTS =====
+  // ===== ORG SELECTION (Multi-tenant Hardening) =====
   
-  app.get("/api/products", requireAuth, async (req, res) => {
-    const user = req.user!;
-    if (!user.currentOrgId) {
-      return res.status(400).json({ message: "Nenhuma organização selecionada" });
-    }
+  // POST /api/orgs/select - Validate ownership and set org in session
+  app.post("/api/orgs/select", requireAuth, async (req, res) => {
+    try {
+      const { orgId } = req.body;
+      const user = req.user!;
+      
+      if (!orgId) {
+        return res.status(400).json({ message: "orgId é obrigatório" });
+      }
 
-    const products = await storage.getProductsByOrg(user.currentOrgId);
+      const result = await validateAndSetOrg(req, user.id, orgId);
+      if (!result.success) {
+        return res.status(403).json({ message: result.error });
+      }
+
+      // Also update user.currentOrgId in database
+      await storage.updateUserCurrentOrg(user.id, orgId);
+      
+      res.json({ 
+        org: result.org, 
+        role: result.role,
+        message: "Organização selecionada com sucesso" 
+      });
+    } catch (error) {
+      console.error("Org select error:", error);
+      res.status(500).json({ message: "Erro ao selecionar organização" });
+    }
+  });
+
+  // GET /api/orgs - Get all orgs user has access to
+  app.get("/api/orgs", requireAuth, async (req, res) => {
+    try {
+      const user = req.user!;
+      const orgs = await storage.getUserOrgs(user.id);
+      const roles = await storage.getUserRoles(user.id);
+      
+      const orgsWithRoles = orgs.map(org => ({
+        ...org,
+        role: roles.find(r => r.orgId === org.id)?.role
+      }));
+      
+      res.json(orgsWithRoles);
+    } catch (error) {
+      console.error("Get orgs error:", error);
+      res.status(500).json({ message: "Erro ao buscar organizações" });
+    }
+  });
+
+  // ===== PRODUCTS (Buyer only) =====
+  
+  app.get("/api/products", requireAuth, requireOrgSelected, requireOrgType('buyer'), async (req, res) => {
+    const orgId = getSessionOrgId(req, res);
+    if (!orgId) return;
+
+    const products = await storage.getProductsByOrg(orgId);
     res.json(products);
   });
 
-  app.post("/api/products", requireAuth, async (req, res) => {
+  app.post("/api/products", requireAuth, requireOrgSelected, requireBuyerWrite, async (req, res) => {
     try {
-      const user = req.user!;
-      if (!user.currentOrgId) {
-        return res.status(400).json({ message: "Nenhuma organização selecionada" });
-      }
+      const orgId = getSessionOrgId(req, res);
+      if (!orgId) return;
 
       const productData = insertProductSchema.parse({
         ...req.body,
-        orgId: user.currentOrgId,
+        orgId,
       });
 
       // Check SKU duplication
-      const skuExists = await storage.checkSkuExists(user.currentOrgId, productData.sku);
+      const skuExists = await storage.checkSkuExists(orgId, productData.sku);
       if (skuExists) {
         return res.status(400).json({ message: "SKU já existe nesta organização" });
       }
@@ -281,19 +351,21 @@ export async function registerRoutes(
     }
   });
 
-  app.patch("/api/products/:id", requireAuth, async (req, res) => {
+  app.patch("/api/products/:id", requireAuth, requireOrgSelected, requireBuyerWrite, async (req, res) => {
     try {
-      const user = req.user!;
+      const orgId = getSessionOrgId(req, res);
+      if (!orgId) return;
+      
       const { id } = req.params;
 
       const product = await storage.getProduct(id);
-      if (!product || product.orgId !== user.currentOrgId) {
+      if (!product || product.orgId !== orgId) {
         return res.status(404).json({ message: "Produto não encontrado" });
       }
 
       // Check SKU duplication if SKU is being changed
       if (req.body.sku && req.body.sku !== product.sku) {
-        const skuExists = await storage.checkSkuExists(user.currentOrgId, req.body.sku, id);
+        const skuExists = await storage.checkSkuExists(orgId, req.body.sku, id);
         if (skuExists) {
           return res.status(400).json({ message: "SKU já existe nesta organização" });
         }
@@ -307,12 +379,14 @@ export async function registerRoutes(
     }
   });
 
-  app.delete("/api/products/:id", requireAuth, async (req, res) => {
-    const user = req.user!;
+  app.delete("/api/products/:id", requireAuth, requireOrgSelected, requireBuyerWrite, async (req, res) => {
+    const orgId = getSessionOrgId(req, res);
+    if (!orgId) return;
+    
     const { id } = req.params;
 
     const product = await storage.getProduct(id);
-    if (!product || product.orgId !== user.currentOrgId) {
+    if (!product || product.orgId !== orgId) {
       return res.status(404).json({ message: "Produto não encontrado" });
     }
 
@@ -320,24 +394,39 @@ export async function registerRoutes(
     res.json({ message: "Produto deletado" });
   });
 
-  // ===== RFQs =====
+  // ===== RFQs (Buyer: full access; Supplier: read via invites only) =====
   
-  app.get("/api/rfqs", requireAuth, async (req, res) => {
-    const user = req.user!;
-    if (!user.currentOrgId) {
-      return res.status(400).json({ message: "Nenhuma organização selecionada" });
-    }
+  app.get("/api/rfqs", requireAuth, requireOrgSelected, requireOrgType('buyer'), async (req, res) => {
+    const orgId = getSessionOrgId(req, res);
+    if (!orgId) return;
 
-    const rfqs = await storage.getRfqsByOrg(user.currentOrgId);
+    const rfqs = await storage.getRfqsByOrg(orgId);
     res.json(rfqs);
   });
 
-  app.get("/api/rfqs/:id", requireAuth, async (req, res) => {
+  app.get("/api/rfqs/:id", requireAuth, requireOrgSelected, async (req, res) => {
+    const orgId = getSessionOrgId(req, res);
+    if (!orgId) return;
+    
     const { id } = req.params;
     const rfq = await storage.getRfq(id);
     
     if (!rfq) {
       return res.status(404).json({ message: "RFQ não encontrada" });
+    }
+
+    // Multi-tenant check: buyer owns RFQ OR supplier was invited
+    const orgType = req.session.currentOrgType;
+    if (orgType === 'buyer') {
+      if (rfq.orgId !== orgId) {
+        return res.status(403).json({ message: "Acesso negado. Esta RFQ pertence a outra organização." });
+      }
+    } else if (orgType === 'supplier') {
+      const invites = await storage.getSupplierInvites(orgId);
+      const hasInvite = invites.some(inv => inv.rfqId === id);
+      if (!hasInvite) {
+        return res.status(403).json({ message: "Acesso negado. Você não foi convidado para esta RFQ." });
+      }
     }
 
     // Get items and invites with supplier names
@@ -357,18 +446,16 @@ export async function registerRoutes(
     res.json({ ...rfq, items, invites: invitesWithSuppliers });
   });
 
-  app.post("/api/rfqs", requireAuth, async (req, res) => {
+  app.post("/api/rfqs", requireAuth, requireOrgSelected, requireBuyerWrite, async (req, res) => {
     try {
-      const user = req.user!;
-      if (!user.currentOrgId) {
-        return res.status(400).json({ message: "Nenhuma organização selecionada" });
-      }
+      const orgId = getSessionOrgId(req, res);
+      if (!orgId) return;
 
       const { title, dueDate, items, supplierIds } = req.body;
 
       // Create RFQ
       const rfq = await storage.createRfq({
-        orgId: user.currentOrgId,
+        orgId,
         title,
         dueDate: new Date(dueDate),
         status: 'draft',
@@ -403,18 +490,50 @@ export async function registerRoutes(
     }
   });
 
-  app.patch("/api/rfqs/:id/status", requireAuth, async (req, res) => {
+  app.patch("/api/rfqs/:id/status", requireAuth, requireOrgSelected, requireBuyerWrite, async (req, res) => {
+    const orgId = getSessionOrgId(req, res);
+    if (!orgId) return;
+    
     const { id } = req.params;
     const { status } = req.body;
+
+    // Verify ownership
+    const rfq = await storage.getRfq(id);
+    if (!rfq || rfq.orgId !== orgId) {
+      return res.status(403).json({ message: "Acesso negado" });
+    }
 
     await storage.updateRfqStatus(id, status);
     res.json({ message: "Status atualizado" });
   });
 
-  // ===== QUOTES =====
+  // ===== QUOTES (Supplier creates; Buyer reads for their RFQs) =====
   
-  app.get("/api/quotes/rfq/:rfqId", requireAuth, async (req, res) => {
+  app.get("/api/quotes/rfq/:rfqId", requireAuth, requireOrgSelected, async (req, res) => {
+    const orgId = getSessionOrgId(req, res);
+    if (!orgId) return;
+    
     const { rfqId } = req.params;
+    
+    // Verify access: buyer owns RFQ OR supplier was invited
+    const rfq = await storage.getRfq(rfqId);
+    if (!rfq) {
+      return res.status(404).json({ message: "RFQ não encontrada" });
+    }
+    
+    const orgType = req.session.currentOrgType;
+    if (orgType === 'buyer') {
+      if (rfq.orgId !== orgId) {
+        return res.status(403).json({ message: "Acesso negado. Esta RFQ pertence a outra organização." });
+      }
+    } else if (orgType === 'supplier') {
+      const invites = await storage.getSupplierInvites(orgId);
+      const hasInvite = invites.some(inv => inv.rfqId === rfqId);
+      if (!hasInvite) {
+        return res.status(403).json({ message: "Acesso negado. Você não foi convidado para esta RFQ." });
+      }
+    }
+    
     const quotes = await storage.getQuotesByRfq(rfqId);
     
     // Get items and supplier info for each quote
@@ -433,14 +552,19 @@ export async function registerRoutes(
     res.json(quotesWithDetails);
   });
 
-  app.post("/api/quotes", requireAuth, async (req, res) => {
+  app.post("/api/quotes", requireAuth, requireOrgSelected, requireSupplierWrite, async (req, res) => {
     try {
-      const user = req.user!;
-      if (!user.currentOrgId) {
-        return res.status(400).json({ message: "Nenhuma organização selecionada" });
-      }
+      const orgId = getSessionOrgId(req, res);
+      if (!orgId) return;
 
       const { rfqId, items, paymentTerms, freightCost } = req.body;
+
+      // Verify supplier was invited to this RFQ
+      const invites = await storage.getSupplierInvites(orgId);
+      const hasInvite = invites.some(inv => inv.rfqId === rfqId);
+      if (!hasInvite) {
+        return res.status(403).json({ message: "Você não foi convidado para esta RFQ." });
+      }
 
       // Calculate total
       const totalAmount = items.reduce((sum: number, item: any) => {
@@ -450,7 +574,7 @@ export async function registerRoutes(
       // Create quote
       const quote = await storage.createQuote({
         rfqId,
-        supplierOrgId: user.currentOrgId,
+        supplierOrgId: orgId,
         status: 'draft',
         totalAmount: totalAmount.toString(),
         paymentTerms,
@@ -475,41 +599,48 @@ export async function registerRoutes(
     }
   });
 
-  app.patch("/api/quotes/:id/submit", requireAuth, async (req, res) => {
+  app.patch("/api/quotes/:id/submit", requireAuth, requireOrgSelected, requireSupplierWrite, async (req, res) => {
+    const orgId = getSessionOrgId(req, res);
+    if (!orgId) return;
+    
     const { id } = req.params;
+    
+    // Verify ownership
+    const quote = await storage.getQuote(id);
+    if (!quote || quote.supplierOrgId !== orgId) {
+      return res.status(403).json({ message: "Acesso negado. Esta cotação não pertence à sua organização." });
+    }
+    
     await storage.updateQuoteStatus(id, 'submitted', new Date());
     
     // Update invite status
-    const quote = await storage.getQuote(id);
-    if (quote) {
-      const invites = await storage.getRfqInvites(quote.rfqId);
-      const invite = invites.find(inv => inv.supplierOrgId === quote.supplierOrgId);
-      if (invite) {
-        await storage.updateInviteStatus(invite.id, 'quoted');
-      }
+    const invites = await storage.getRfqInvites(quote.rfqId);
+    const invite = invites.find(inv => inv.supplierOrgId === quote.supplierOrgId);
+    if (invite) {
+      await storage.updateInviteStatus(invite.id, 'quoted');
     }
 
     res.json({ message: "Cotação enviada" });
   });
 
-  // ===== PURCHASE ORDERS =====
+  // ===== PURCHASE ORDERS (Buyer creates; both can view/update their own) =====
   
-  app.get("/api/orders", requireAuth, async (req, res) => {
-    const user = req.user!;
-    if (!user.currentOrgId) {
-      return res.status(400).json({ message: "Nenhuma organização selecionada" });
-    }
+  app.get("/api/orders", requireAuth, requireOrgSelected, async (req, res) => {
+    const orgId = getSessionOrgId(req, res);
+    if (!orgId) return;
 
-    // Check org type
-    const org = await storage.getOrg(user.currentOrgId);
-    const orders = org?.type === 'buyer' 
-      ? await storage.getPurchaseOrdersByBuyer(user.currentOrgId)
-      : await storage.getPurchaseOrdersBySupplier(user.currentOrgId);
+    const orgType = req.session.currentOrgType;
+    const orders = orgType === 'buyer' 
+      ? await storage.getPurchaseOrdersByBuyer(orgId)
+      : await storage.getPurchaseOrdersBySupplier(orgId);
 
     res.json(orders);
   });
 
-  app.get("/api/orders/:id", requireAuth, async (req, res) => {
+  app.get("/api/orders/:id", requireAuth, requireOrgSelected, async (req, res) => {
+    const orgId = getSessionOrgId(req, res);
+    if (!orgId) return;
+    
     const { id } = req.params;
     const order = await storage.getPurchaseOrder(id);
     
@@ -517,20 +648,27 @@ export async function registerRoutes(
       return res.status(404).json({ message: "Pedido não encontrado" });
     }
 
+    // Verify access: must be buyer or supplier of this order
+    const orgType = req.session.currentOrgType;
+    if (orgType === 'buyer' && order.buyerOrgId !== orgId) {
+      return res.status(403).json({ message: "Acesso negado. Este pedido pertence a outra organização." });
+    }
+    if (orgType === 'supplier' && order.supplierOrgId !== orgId) {
+      return res.status(403).json({ message: "Acesso negado. Este pedido não é do seu fornecedor." });
+    }
+
     res.json(order);
   });
 
-  app.post("/api/orders", requireAuth, async (req, res) => {
+  app.post("/api/orders", requireAuth, requireOrgSelected, requireBuyerWrite, async (req, res) => {
     try {
-      const user = req.user!;
-      if (!user.currentOrgId) {
-        return res.status(400).json({ message: "Nenhuma organização selecionada" });
-      }
+      const orgId = getSessionOrgId(req, res);
+      if (!orgId) return;
 
       const { supplierOrgId, rfqId, quoteId, items, totalAmount } = req.body;
 
       const order = await storage.createPurchaseOrder({
-        buyerOrgId: user.currentOrgId,
+        buyerOrgId: orgId,
         supplierOrgId,
         rfqId,
         quoteId,
@@ -546,10 +684,27 @@ export async function registerRoutes(
     }
   });
 
-  app.patch("/api/orders/:id/status", requireAuth, async (req, res) => {
+  app.patch("/api/orders/:id/status", requireAuth, requireOrgSelected, async (req, res) => {
+    const orgId = getSessionOrgId(req, res);
+    if (!orgId) return;
+    
     const { id } = req.params;
     const { status } = req.body;
     const user = req.user!;
+
+    // Verify access
+    const order = await storage.getPurchaseOrder(id);
+    if (!order) {
+      return res.status(404).json({ message: "Pedido não encontrado" });
+    }
+    
+    const orgType = req.session.currentOrgType;
+    if (orgType === 'buyer' && order.buyerOrgId !== orgId) {
+      return res.status(403).json({ message: "Acesso negado" });
+    }
+    if (orgType === 'supplier' && order.supplierOrgId !== orgId) {
+      return res.status(403).json({ message: "Acesso negado" });
+    }
 
     await storage.updatePurchaseOrderStatus(id, status, user.id);
     res.json({ message: "Status atualizado" });
@@ -736,28 +891,27 @@ export async function registerRoutes(
     }
   });
 
-  // ===== REFERRAL & COMMISSIONS =====
+  // ===== REFERRAL & COMMISSIONS (Supplier only) =====
 
   // Get supplier's referral profile
-  app.get("/api/referral/profile", requireAuth, async (req, res) => {
+  app.get("/api/referral/profile", requireAuth, requireOrgSelected, requireOrgType('supplier'), async (req, res) => {
     try {
+      const orgId = getSessionOrgId(req, res);
+      if (!orgId) return;
       const user = req.user!;
-      if (!user.currentOrgId) {
-        return res.status(400).json({ message: "Nenhuma organização selecionada" });
+
+      const org = await storage.getOrg(orgId);
+      if (!org) {
+        return res.status(404).json({ message: "Organização não encontrada" });
       }
 
-      const org = await storage.getOrg(user.currentOrgId);
-      if (org?.type !== 'supplier') {
-        return res.status(403).json({ message: "Apenas fornecedores têm acesso a esta funcionalidade" });
-      }
-
-      let referral = await storage.getSupplierReferralByUser(user.id, user.currentOrgId);
+      let referral = await storage.getSupplierReferralByUser(user.id, orgId);
       
       // Create referral if doesn't exist
       if (!referral) {
         const code = generateReferralCode(org.name);
         referral = await storage.createSupplierReferral({
-          supplierOrgId: user.currentOrgId,
+          supplierOrgId: orgId,
           userId: user.id,
           code,
           isActive: 'true',
@@ -773,19 +927,13 @@ export async function registerRoutes(
   });
 
   // Update supplier's referral profile
-  app.put("/api/referral/profile", requireAuth, async (req, res) => {
+  app.put("/api/referral/profile", requireAuth, requireOrgSelected, requireSupplierWrite, async (req, res) => {
     try {
+      const orgId = getSessionOrgId(req, res);
+      if (!orgId) return;
       const user = req.user!;
-      if (!user.currentOrgId) {
-        return res.status(400).json({ message: "Nenhuma organização selecionada" });
-      }
 
-      const org = await storage.getOrg(user.currentOrgId);
-      if (org?.type !== 'supplier') {
-        return res.status(403).json({ message: "Apenas fornecedores têm acesso" });
-      }
-
-      const referral = await storage.getSupplierReferralByUser(user.id, user.currentOrgId);
+      const referral = await storage.getSupplierReferralByUser(user.id, orgId);
       if (!referral) {
         return res.status(404).json({ message: "Perfil de indicação não encontrado" });
       }
@@ -800,19 +948,13 @@ export async function registerRoutes(
   });
 
   // Get referred companies (registrations)
-  app.get("/api/referral/registrations", requireAuth, async (req, res) => {
+  app.get("/api/referral/registrations", requireAuth, requireOrgSelected, requireOrgType('supplier'), async (req, res) => {
     try {
+      const orgId = getSessionOrgId(req, res);
+      if (!orgId) return;
       const user = req.user!;
-      if (!user.currentOrgId) {
-        return res.status(400).json({ message: "Nenhuma organização selecionada" });
-      }
 
-      const org = await storage.getOrg(user.currentOrgId);
-      if (org?.type !== 'supplier') {
-        return res.status(403).json({ message: "Apenas fornecedores têm acesso" });
-      }
-
-      const referral = await storage.getSupplierReferralByUser(user.id, user.currentOrgId);
+      const referral = await storage.getSupplierReferralByUser(user.id, orgId);
       if (!referral) {
         return res.json([]);
       }
@@ -837,19 +979,13 @@ export async function registerRoutes(
   });
 
   // Get credits earned from referrals
-  app.get("/api/referral/credits", requireAuth, async (req, res) => {
+  app.get("/api/referral/credits", requireAuth, requireOrgSelected, requireOrgType('supplier'), async (req, res) => {
     try {
+      const orgId = getSessionOrgId(req, res);
+      if (!orgId) return;
       const user = req.user!;
-      if (!user.currentOrgId) {
-        return res.status(400).json({ message: "Nenhuma organização selecionada" });
-      }
 
-      const org = await storage.getOrg(user.currentOrgId);
-      if (org?.type !== 'supplier') {
-        return res.status(403).json({ message: "Apenas fornecedores têm acesso" });
-      }
-
-      const referral = await storage.getSupplierReferralByUser(user.id, user.currentOrgId);
+      const referral = await storage.getSupplierReferralByUser(user.id, orgId);
       if (!referral) {
         return res.json({ totalCredits: '0.00', bonusPerReferral: '199.90' });
       }
@@ -887,19 +1023,12 @@ export async function registerRoutes(
   // ===== SUPPLIER CUSTOMERS =====
   
   // Get supplier's customers (aggregated from purchase orders)
-  app.get("/api/supplier/customers", requireAuth, async (req, res) => {
+  app.get("/api/supplier/customers", requireAuth, requireOrgSelected, requireOrgType('supplier'), async (req, res) => {
     try {
-      const user = req.user!;
-      if (!user.currentOrgId) {
-        return res.status(400).json({ message: "Nenhuma organização selecionada" });
-      }
+      const orgId = getSessionOrgId(req, res);
+      if (!orgId) return;
 
-      const org = await storage.getOrg(user.currentOrgId);
-      if (org?.type !== 'supplier') {
-        return res.status(403).json({ message: "Apenas fornecedores têm acesso" });
-      }
-
-      const customers = await storage.getSupplierCustomers(user.currentOrgId);
+      const customers = await storage.getSupplierCustomers(orgId);
       res.json(customers);
     } catch (error) {
       console.error("Get supplier customers error:", error);
@@ -908,26 +1037,19 @@ export async function registerRoutes(
   });
 
   // Get customer details and orders
-  app.get("/api/supplier/customers/:customerId", requireAuth, async (req, res) => {
+  app.get("/api/supplier/customers/:customerId", requireAuth, requireOrgSelected, requireOrgType('supplier'), async (req, res) => {
     try {
-      const user = req.user!;
-      const { customerId } = req.params;
+      const orgId = getSessionOrgId(req, res);
+      if (!orgId) return;
       
-      if (!user.currentOrgId) {
-        return res.status(400).json({ message: "Nenhuma organização selecionada" });
-      }
-
-      const org = await storage.getOrg(user.currentOrgId);
-      if (org?.type !== 'supplier') {
-        return res.status(403).json({ message: "Apenas fornecedores têm acesso" });
-      }
+      const { customerId } = req.params;
 
       const customerOrg = await storage.getOrg(customerId);
       if (!customerOrg) {
         return res.status(404).json({ message: "Cliente não encontrado" });
       }
 
-      const orders = await storage.getSupplierCustomerOrders(user.currentOrgId, customerId);
+      const orders = await storage.getSupplierCustomerOrders(orgId, customerId);
       const totalValue = orders.reduce((sum, o) => sum + parseFloat(o.totalAmount), 0);
 
       res.json({
@@ -945,20 +1067,13 @@ export async function registerRoutes(
   // ===== SUPPLIER CREDIT TRANSACTIONS =====
   
   // Get credit balance and transactions
-  app.get("/api/supplier/credits", requireAuth, async (req, res) => {
+  app.get("/api/supplier/credits", requireAuth, requireOrgSelected, requireOrgType('supplier'), async (req, res) => {
     try {
-      const user = req.user!;
-      if (!user.currentOrgId) {
-        return res.status(400).json({ message: "Nenhuma organização selecionada" });
-      }
+      const orgId = getSessionOrgId(req, res);
+      if (!orgId) return;
 
-      const org = await storage.getOrg(user.currentOrgId);
-      if (org?.type !== 'supplier') {
-        return res.status(403).json({ message: "Apenas fornecedores têm acesso" });
-      }
-
-      const balance = await storage.getSupplierCreditBalance(user.currentOrgId);
-      const transactions = await storage.getCreditTransactionsBySupplier(user.currentOrgId);
+      const balance = await storage.getSupplierCreditBalance(orgId);
+      const transactions = await storage.getCreditTransactionsBySupplier(orgId);
 
       res.json({
         ...balance,
@@ -971,22 +1086,15 @@ export async function registerRoutes(
   });
 
   // Get single credit transaction
-  app.get("/api/supplier/credits/:transactionId", requireAuth, async (req, res) => {
+  app.get("/api/supplier/credits/:transactionId", requireAuth, requireOrgSelected, requireOrgType('supplier'), async (req, res) => {
     try {
-      const user = req.user!;
-      const { transactionId } = req.params;
+      const orgId = getSessionOrgId(req, res);
+      if (!orgId) return;
       
-      if (!user.currentOrgId) {
-        return res.status(400).json({ message: "Nenhuma organização selecionada" });
-      }
-
-      const org = await storage.getOrg(user.currentOrgId);
-      if (org?.type !== 'supplier') {
-        return res.status(403).json({ message: "Apenas fornecedores têm acesso" });
-      }
+      const { transactionId } = req.params;
 
       const transaction = await storage.getCreditTransaction(transactionId);
-      if (!transaction || transaction.supplierOrgId !== user.currentOrgId) {
+      if (!transaction || transaction.supplierOrgId !== orgId) {
         return res.status(404).json({ message: "Transação não encontrada" });
       }
 
@@ -997,17 +1105,15 @@ export async function registerRoutes(
     }
   });
 
-  // ===== STOCK MOVEMENTS =====
+  // ===== STOCK MOVEMENTS (Buyer only) =====
   
   // Get movements for buyer
-  app.get("/api/movements", requireAuth, async (req, res) => {
+  app.get("/api/movements", requireAuth, requireOrgSelected, requireOrgType('buyer'), async (req, res) => {
     try {
-      const user = req.user!;
-      if (!user.currentOrgId) {
-        return res.status(400).json({ message: "Nenhuma organização selecionada" });
-      }
+      const orgId = getSessionOrgId(req, res);
+      if (!orgId) return;
 
-      const movements = await storage.getStockMovementsByOrg(user.currentOrgId);
+      const movements = await storage.getStockMovementsByOrg(orgId);
       res.json(movements);
     } catch (error) {
       console.error("Get movements error:", error);
@@ -1016,18 +1122,16 @@ export async function registerRoutes(
   });
 
   // Create stock movement
-  app.post("/api/movements", requireAuth, async (req, res) => {
+  app.post("/api/movements", requireAuth, requireOrgSelected, requireBuyerWrite, async (req, res) => {
     try {
-      const user = req.user!;
-      if (!user.currentOrgId) {
-        return res.status(400).json({ message: "Nenhuma organização selecionada" });
-      }
+      const orgId = getSessionOrgId(req, res);
+      if (!orgId) return;
 
       const { productId, type, quantity, reason } = req.body;
 
       // Verify product belongs to org
       const product = await storage.getProduct(productId);
-      if (!product || product.orgId !== user.currentOrgId) {
+      if (!product || product.orgId !== orgId) {
         return res.status(404).json({ message: "Produto não encontrado" });
       }
 
@@ -1051,22 +1155,15 @@ export async function registerRoutes(
     }
   });
 
-  // ===== ANALYTICS =====
+  // ===== ANALYTICS (Buyer only) =====
   
   // Get buyer analytics dashboard
-  app.get("/api/buyer/analytics", requireAuth, async (req, res) => {
+  app.get("/api/buyer/analytics", requireAuth, requireOrgSelected, requireOrgType('buyer'), async (req, res) => {
     try {
-      const user = req.user!;
-      if (!user.currentOrgId) {
-        return res.status(400).json({ message: "Nenhuma organização selecionada" });
-      }
+      const orgId = getSessionOrgId(req, res);
+      if (!orgId) return;
 
-      const org = await storage.getOrg(user.currentOrgId);
-      if (org?.type !== 'buyer') {
-        return res.status(403).json({ message: "Apenas compradores têm acesso" });
-      }
-
-      const analytics = await storage.getBuyerAnalytics(user.currentOrgId);
+      const analytics = await storage.getBuyerAnalytics(orgId);
       res.json(analytics);
     } catch (error) {
       console.error("Get analytics error:", error);
@@ -1074,10 +1171,10 @@ export async function registerRoutes(
     }
   });
 
-  // ===== SUPPLIERS LIST =====
+  // ===== SUPPLIERS LIST (Buyer only) =====
   
   // Get all suppliers for buyer to invite to RFQs
-  app.get("/api/suppliers", requireAuth, async (req, res) => {
+  app.get("/api/suppliers", requireAuth, requireOrgSelected, requireOrgType('buyer'), async (req, res) => {
     try {
       const suppliers = await storage.getAllSuppliers();
       res.json(suppliers);
@@ -1087,22 +1184,15 @@ export async function registerRoutes(
     }
   });
 
-  // ===== SMART FEATURES =====
+  // ===== SMART FEATURES (Buyer only) =====
   
   // Get low stock alerts for buyer
-  app.get("/api/buyer/alerts/low-stock", requireAuth, async (req, res) => {
+  app.get("/api/buyer/alerts/low-stock", requireAuth, requireOrgSelected, requireOrgType('buyer'), async (req, res) => {
     try {
-      const user = req.user!;
-      if (!user.currentOrgId) {
-        return res.status(400).json({ message: "Nenhuma organização selecionada" });
-      }
+      const orgId = getSessionOrgId(req, res);
+      if (!orgId) return;
 
-      const org = await storage.getOrg(user.currentOrgId);
-      if (org?.type !== 'buyer') {
-        return res.status(403).json({ message: "Apenas compradores têm acesso" });
-      }
-
-      const lowStockProducts = await storage.getLowStockProducts(user.currentOrgId);
+      const lowStockProducts = await storage.getLowStockProducts(orgId);
       res.json(lowStockProducts);
     } catch (error) {
       console.error("Get low stock alerts error:", error);
@@ -1111,19 +1201,12 @@ export async function registerRoutes(
   });
 
   // Get suggested suppliers for buyer
-  app.get("/api/buyer/suggested-suppliers", requireAuth, async (req, res) => {
+  app.get("/api/buyer/suggested-suppliers", requireAuth, requireOrgSelected, requireOrgType('buyer'), async (req, res) => {
     try {
-      const user = req.user!;
-      if (!user.currentOrgId) {
-        return res.status(400).json({ message: "Nenhuma organização selecionada" });
-      }
+      const orgId = getSessionOrgId(req, res);
+      if (!orgId) return;
 
-      const org = await storage.getOrg(user.currentOrgId);
-      if (org?.type !== 'buyer') {
-        return res.status(403).json({ message: "Apenas compradores têm acesso" });
-      }
-
-      const suppliers = await storage.getSuggestedSuppliers(user.currentOrgId);
+      const suppliers = await storage.getSuggestedSuppliers(orgId);
       res.json(suppliers);
     } catch (error) {
       console.error("Get suggested suppliers error:", error);
@@ -1131,18 +1214,16 @@ export async function registerRoutes(
     }
   });
 
-  // Get quotes comparison for an RFQ
-  app.get("/api/rfqs/:rfqId/comparison", requireAuth, async (req, res) => {
+  // Get quotes comparison for an RFQ (Buyer only)
+  app.get("/api/rfqs/:rfqId/comparison", requireAuth, requireOrgSelected, requireOrgType('buyer'), async (req, res) => {
     try {
-      const user = req.user!;
-      const { rfqId } = req.params;
+      const orgId = getSessionOrgId(req, res);
+      if (!orgId) return;
       
-      if (!user.currentOrgId) {
-        return res.status(400).json({ message: "Nenhuma organização selecionada" });
-      }
+      const { rfqId } = req.params;
 
       const rfq = await storage.getRfq(rfqId);
-      if (!rfq || rfq.orgId !== user.currentOrgId) {
+      if (!rfq || rfq.orgId !== orgId) {
         return res.status(404).json({ message: "Cotação não encontrada" });
       }
 
@@ -1159,22 +1240,15 @@ export async function registerRoutes(
     }
   });
 
-  // ===== BUYER ORDERS =====
+  // ===== BUYER ORDERS (Buyer only) =====
   
   // Get buyer's orders
-  app.get("/api/buyer/orders", requireAuth, async (req, res) => {
+  app.get("/api/buyer/orders", requireAuth, requireOrgSelected, requireOrgType('buyer'), async (req, res) => {
     try {
-      const user = req.user!;
-      if (!user.currentOrgId) {
-        return res.status(400).json({ message: "Nenhuma organização selecionada" });
-      }
+      const orgId = getSessionOrgId(req, res);
+      if (!orgId) return;
 
-      const org = await storage.getOrg(user.currentOrgId);
-      if (org?.type !== 'buyer') {
-        return res.status(403).json({ message: "Apenas compradores têm acesso" });
-      }
-
-      const orders = await storage.getPurchaseOrdersByBuyer(user.currentOrgId);
+      const orders = await storage.getPurchaseOrdersByBuyer(orgId);
       res.json(orders);
     } catch (error) {
       console.error("Get buyer orders error:", error);
@@ -1183,22 +1257,15 @@ export async function registerRoutes(
   });
 
   // Get single order detail
-  app.get("/api/buyer/orders/:orderId", requireAuth, async (req, res) => {
+  app.get("/api/buyer/orders/:orderId", requireAuth, requireOrgSelected, requireOrgType('buyer'), async (req, res) => {
     try {
-      const user = req.user!;
-      const { orderId } = req.params;
+      const orgId = getSessionOrgId(req, res);
+      if (!orgId) return;
       
-      if (!user.currentOrgId) {
-        return res.status(400).json({ message: "Nenhuma organização selecionada" });
-      }
-
-      const org = await storage.getOrg(user.currentOrgId);
-      if (org?.type !== 'buyer') {
-        return res.status(403).json({ message: "Apenas compradores têm acesso" });
-      }
+      const { orderId } = req.params;
 
       const order = await storage.getPurchaseOrder(orderId);
-      if (!order || order.buyerOrgId !== user.currentOrgId) {
+      if (!order || order.buyerOrgId !== orgId) {
         return res.status(404).json({ message: "Pedido não encontrado" });
       }
 

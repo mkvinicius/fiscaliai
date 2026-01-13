@@ -25,22 +25,16 @@ export function Sidebar() {
 
   const buyerLinks = [
     { href: "/app/buyer/dashboard", label: "Painel", icon: LayoutDashboard },
-    { href: "/app/buyer/analytics", label: "Análises", icon: BarChart3 },
-    { href: "/app/buyer/products", label: "Produtos", icon: Package },
-    { href: "/app/buyer/movements", label: "Estoque", icon: ArrowRightLeft },
+    { href: "/app/buyer/products", label: "Produtos / Estoque", icon: Package },
     { href: "/app/buyer/rfqs", label: "Cotações (RFQs)", icon: FileText },
     { href: "/app/buyer/orders", label: "Pedidos de Compra", icon: ShoppingCart },
-    { href: "/app/buyer/suppliers", label: "Fornecedores", icon: Truck },
-    { href: "/app/buyer/messages", label: "Mensagens", icon: MessageSquare },
   ];
 
   const supplierLinks = [
     { href: "/app/supplier/dashboard", label: "Painel", icon: LayoutDashboard },
-    { href: "/app/supplier/rfqs", label: "Caixa de Entrada", icon: FileText },
-    { href: "/app/supplier/quotes", label: "Minhas Cotações", icon: FileText },
+    { href: "/app/supplier/rfqs", label: "Cotações Recebidas", icon: FileText },
     { href: "/app/supplier/orders", label: "Pedidos de Venda", icon: ShoppingCart },
-    { href: "/app/supplier/customers", label: "Clientes", icon: Users },
-    { href: "/app/supplier/messages", label: "Mensagens", icon: MessageSquare },
+    { href: "/app/supplier/referrals", label: "Indique e Ganhe", icon: Sparkles },
   ];
 
   const links = isBuyer ? buyerLinks : supplierLinks;
@@ -105,23 +99,11 @@ export function Sidebar() {
             <div className="flex-1 h-px bg-sidebar-border/50" />
           </div>
           <nav className="space-y-1">
-            <Link href={`/app/${currentOrg?.type}/settings`}>
-              <div className="group flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground transition-all duration-200 cursor-pointer">
-                <Settings className="h-[18px] w-[18px] group-hover:rotate-45 transition-transform duration-300" />
-                <span>Configurações</span>
-              </div>
-            </Link>
-            <Link href={`/app/${currentOrg?.type}/members`}>
-              <div className="group flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground transition-all duration-200 cursor-pointer">
-                <Users className="h-[18px] w-[18px] group-hover:scale-110 transition-transform duration-200" />
-                <span>Membros</span>
-              </div>
-            </Link>
             {isBuyer && (
               <Link href="/app/buyer/billing">
                 <div className="group flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground transition-all duration-200 cursor-pointer">
                   <CreditCard className="h-[18px] w-[18px] group-hover:scale-110 transition-transform duration-200" />
-                  <span>Faturamento</span>
+                  <span>Meu Plano</span>
                 </div>
               </Link>
             )}

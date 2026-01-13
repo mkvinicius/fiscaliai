@@ -9,6 +9,7 @@ import { api } from "@/lib/api";
 import { useState } from "react";
 import { useToast } from "@/hooks/use-toast";
 import { Badge } from "@/components/ui/badge";
+import { WelcomeModal } from "@/components/onboarding/welcome-modal";
 
 export default function SupplierDashboard() {
   const { currentUser } = useApp();
@@ -56,6 +57,8 @@ export default function SupplierDashboard() {
   };
 
   return (
+    <>
+    <WelcomeModal />
     <div className="space-y-6 sm:space-y-8">
       {/* Header - mobile optimizado */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -280,5 +283,6 @@ export default function SupplierDashboard() {
         </Card>
       </div>
     </div>
+    </>
   );
 }

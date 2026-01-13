@@ -20,8 +20,9 @@ import Landing from "@/pages/landing";
 import Login from "@/pages/auth/login";
 import Register from "@/pages/auth/register";
 import NotFound from "@/pages/not-found";
+import ComingSoon from "@/pages/coming-soon";
 
-// Buyer
+// Buyer (MVP core pages)
 import BuyerDashboard from "@/pages/buyer/dashboard";
 import ProductsList from "@/pages/buyer/products/index";
 import NewProduct from "@/pages/buyer/products/new";
@@ -31,38 +32,14 @@ import BuyerRFQDetail from "@/pages/buyer/rfqs/detail";
 import PurchaseOrderDetail from "@/pages/buyer/orders/detail";
 import BuyerOrdersList from "@/pages/buyer/orders/index";
 import MovementsList from "@/pages/buyer/movements/index";
-import AnalyticsPage from "@/pages/buyer/analytics/index";
-import SuppliersList from "@/pages/buyer/suppliers/index";
-import MessagesPage from "@/pages/buyer/messages/index";
 
-// Supplier
+// Supplier (MVP core pages)
 import SupplierDashboard from "@/pages/supplier/dashboard";
 import SupplierRFQList from "@/pages/supplier/rfqs/index";
 import SupplierRFQDetail from "@/pages/supplier/rfqs/detail";
-import SupplierQuotesList from "@/pages/supplier/quotes/index";
 import SupplierOrdersList from "@/pages/supplier/orders/index";
 import SupplierOrderDetail from "@/pages/supplier/orders/detail";
-import SupplierCustomersList from "@/pages/supplier/customers/index";
-import SupplierCustomerDetail from "@/pages/supplier/customers/detail";
-import SupplierMessagesPage from "@/pages/supplier/messages/index";
 import SupplierReferralsPage from "@/pages/supplier/referrals/index";
-import SupplierCreditsPage from "@/pages/supplier/credits/index";
-import SupplierCreditDetail from "@/pages/supplier/credits/detail";
-
-// Placeholder for missing pages
-function Placeholder({ title }: { title: string }) {
-  return (
-    <div className="flex flex-col items-center justify-center h-[50vh] text-center space-y-4">
-      <div className="p-4 rounded-full bg-secondary">
-        <span className="text-4xl">🚧</span>
-      </div>
-      <h1 className="text-2xl font-bold font-display">{title}</h1>
-      <p className="text-muted-foreground max-w-md">
-        Esta página faz parte do escopo premium do protótipo e será implementada na próxima etapa.
-      </p>
-    </div>
-  );
-}
 
 function AppRoutes() {
   return (
@@ -72,42 +49,45 @@ function AppRoutes() {
       <Route path="/auth/register" component={Register} />
       <Route path="/auth/signup" component={Register} />
       
-      {/* Buyer Routes */}
+      {/* Buyer Routes (MVP) */}
       <Route path="/app/buyer/*">
         <DashboardLayout>
           <Switch>
              <Route path="/app/buyer/dashboard" component={BuyerDashboard} />
              <Route path="/app/buyer/products" component={ProductsList} />
              <Route path="/app/buyer/products/new" component={NewProduct} />
+             <Route path="/app/buyer/movements" component={MovementsList} />
              <Route path="/app/buyer/rfqs" component={RFQList} />
              <Route path="/app/buyer/rfqs/new" component={NewRFQ} />
              <Route path="/app/buyer/rfqs/:id" component={BuyerRFQDetail} />
-             <Route path="/app/buyer/orders/:id" component={PurchaseOrderDetail} /> {/* New Route */}
-             <Route path="/app/buyer/movements" component={MovementsList} />
              <Route path="/app/buyer/orders" component={BuyerOrdersList} />
-             <Route path="/app/buyer/suppliers" component={SuppliersList} />
-             <Route path="/app/buyer/messages" component={MessagesPage} />
-             <Route path="/app/buyer/analytics" component={AnalyticsPage} />
+             <Route path="/app/buyer/orders/:id" component={PurchaseOrderDetail} />
+             {/* Rotas removidas do MVP - redirecionam para "Em breve" */}
+             <Route path="/app/buyer/messages" component={ComingSoon} />
+             <Route path="/app/buyer/analytics" component={ComingSoon} />
+             <Route path="/app/buyer/suppliers" component={ComingSoon} />
+             <Route path="/app/buyer/billing" component={ComingSoon} />
+             <Route component={ComingSoon} />
           </Switch>
         </DashboardLayout>
       </Route>
 
-      {/* Supplier Routes */}
+      {/* Supplier Routes (MVP) */}
       <Route path="/app/supplier/*">
         <DashboardLayout>
           <Switch>
              <Route path="/app/supplier/dashboard" component={SupplierDashboard} />
              <Route path="/app/supplier/rfqs" component={SupplierRFQList} />
              <Route path="/app/supplier/rfqs/:id" component={SupplierRFQDetail} />
-             <Route path="/app/supplier/quotes" component={SupplierQuotesList} />
              <Route path="/app/supplier/orders" component={SupplierOrdersList} />
              <Route path="/app/supplier/orders/:orderId" component={SupplierOrderDetail} />
-             <Route path="/app/supplier/customers" component={SupplierCustomersList} />
-             <Route path="/app/supplier/customers/:id" component={SupplierCustomerDetail} />
-             <Route path="/app/supplier/messages" component={SupplierMessagesPage} />
              <Route path="/app/supplier/referrals" component={SupplierReferralsPage} />
-             <Route path="/app/supplier/credits" component={SupplierCreditsPage} />
-             <Route path="/app/supplier/credits/:transactionId" component={SupplierCreditDetail} />
+             {/* Rotas removidas do MVP - redirecionam para "Em breve" */}
+             <Route path="/app/supplier/quotes" component={ComingSoon} />
+             <Route path="/app/supplier/customers" component={ComingSoon} />
+             <Route path="/app/supplier/messages" component={ComingSoon} />
+             <Route path="/app/supplier/credits" component={ComingSoon} />
+             <Route component={ComingSoon} />
           </Switch>
         </DashboardLayout>
       </Route>

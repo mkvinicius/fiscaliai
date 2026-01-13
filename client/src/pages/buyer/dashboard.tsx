@@ -7,6 +7,7 @@ import { Link } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { Badge } from "@/components/ui/badge";
+import { WelcomeModal } from "@/components/onboarding/welcome-modal";
 
 const CHART_DATA = [
   { name: "Jan", spend: 4000 },
@@ -47,6 +48,8 @@ export default function BuyerDashboard() {
   const pendingOrdersCount = orders.filter((o: any) => o.status === 'pending').length;
 
   return (
+    <>
+    <WelcomeModal />
     <div className="space-y-6 sm:space-y-8">
       {/* Header - mobile optimizado */}
       <div className="flex flex-col gap-4">
@@ -371,5 +374,6 @@ export default function BuyerDashboard() {
         )}
       </div>
     </div>
+    </>
   );
 }
