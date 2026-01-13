@@ -37,16 +37,17 @@ export default function PurchaseOrderDetail() {
   const [copyText, setCopyText] = useState('');
   const [copied, setCopied] = useState(false);
   
-  const { data, isLoading, error } = useQuery<OrderDetailData>({
-    queryKey: [`/api/buyer/orders/${id}`],
+  const { data, isLoading, error } = useQuery({
+    queryKey: ['order-detail', id],
+    queryFn: () => api.getBuyerOrderDetail(id!),
     enabled: !!id,
   });
 
   const sendOrderMutation = useMutation({
     mutationFn: () => api.sendOrder(id!),
     onSuccess: (result) => {
-      queryClient.invalidateQueries({ queryKey: [`/api/buyer/orders/${id}`] });
-      queryClient.invalidateQueries({ queryKey: ['/api/buyer/orders'] });
+      queryClient.invalidateQueries({ queryKey: ['order-detail', id] });
+      queryClient.invalidateQueries({ queryKey: ['buyer-orders'] });
       setCopyText(result.copyText);
       setSendDialogOpen(true);
       toast({ 

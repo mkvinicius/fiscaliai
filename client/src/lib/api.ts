@@ -149,6 +149,14 @@ class ApiService {
     return this.request(`/orders/${id}`);
   }
 
+  async getBuyerOrderDetail(id: string): Promise<{
+    order: PurchaseOrder;
+    buyerOrg: any;
+    supplierOrg: any;
+  }> {
+    return this.request(`/buyer/orders/${id}`);
+  }
+
   async createOrder(data: {
     supplierOrgId: string;
     rfqId?: string;

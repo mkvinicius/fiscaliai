@@ -25,12 +25,14 @@ export default function BuyerRFQDetail() {
   const [inviteDialogOpen, setInviteDialogOpen] = useState(false);
 
   const { data: rfqData, isLoading: rfqLoading } = useQuery({
-    queryKey: ['/api/rfqs', rfqId],
+    queryKey: ['rfq-detail', rfqId],
+    queryFn: () => api.getRfqDetail(rfqId!),
     enabled: !!rfqId,
   });
 
   const { data: quotesData = [] } = useQuery({
-    queryKey: ['/api/quotes/rfq', rfqId],
+    queryKey: ['rfq-quotes', rfqId],
+    queryFn: () => api.getQuotesByRfq(rfqId!),
     enabled: !!rfqId,
   });
 
@@ -41,7 +43,8 @@ export default function BuyerRFQDetail() {
   });
 
   const { data: products = [] } = useQuery({
-    queryKey: ['/api/products'],
+    queryKey: ['products'],
+    queryFn: () => api.getProducts(),
   });
 
   const { data: allSuppliers = [] } = useQuery({

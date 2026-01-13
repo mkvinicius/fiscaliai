@@ -7,13 +7,15 @@ import { useLocation } from "wouter";
 import { Badge } from "@/components/ui/badge";
 import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
+import { api } from "@/lib/api";
 
 export default function BuyerOrdersList() {
   const [search, setSearch] = useState("");
   const [_, setLocation] = useLocation();
 
   const { data: orders = [], isLoading } = useQuery({
-    queryKey: ['/api/buyer/orders'],
+    queryKey: ['buyer-orders'],
+    queryFn: () => api.getOrders(),
   });
 
   const filteredOrders = (orders as any[]).filter((o: any) => 
