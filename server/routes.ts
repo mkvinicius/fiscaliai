@@ -1013,6 +1013,125 @@ export async function registerRoutes(
     }
   });
 
+  // GET /api/supplier/rfqs/:rfqId - Detalhe de uma RFQ para fornecedor
+  app.get("/api/supplier/rfqs/:rfqId", requireAuth, requireOrgSelected, requireOrgType('supplier'), async (req, res) => {
+    try {
+      const orgId = req.currentOrg!.id;
+      const { rfqId } = req.params;
+
+      // Verificar se o fornecedor tem convite válido
+      const invite = await storage.getValidSupplierInvite(rfqId, orgId);
+      if (!invite) {
+        return res.status(404).json({ message: "RFQ não encontrada ou você não tem acesso" });
+      }
+
+      const rfq = await storage.getRfq(rfqId);
+      if (!rfq) {
+        return res.status(404).json({ message: "RFQ não encontrada" });
+      }
+
+      const items = await storage.getRfqItems(rfqId);
+      const buyerOrg = await storage.getOrg(rfq.orgId);
+
+      // Buscar cotação existente do fornecedor
+      const quotes = await storage.getQuotesByRfq(rfqId);
+      const existingQuote = quotes.find(q => q.supplierOrgId === orgId);
+
+      // Enriquecer items com nome do produto
+      const enrichedItems = await Promise.all(items.map(async (item) => {
+        const product = item.productId ? await storage.getProduct(item.productId) : null;
+        return {
+          ...item,
+          productName: product?.name || item.description || 'Produto',
+        };
+      }));
+
+      // Marcar convite como visualizado se ainda pendente
+      if (invite.status === 'pending') {
+        await storage.updateRfqInvite(invite.id, { status: 'viewed', viewedAt: new Date() });
+      }
+
+      res.json({
+        rfq,
+        items: enrichedItems,
+        buyerOrg: buyerOrg ? { id: buyerOrg.id, name: buyerOrg.name } : null,
+        existingQuote,
+        invite,
+      });
+    } catch (error) {
+      console.error("Get supplier RFQ detail error:", error);
+      res.status(500).json({ message: "Erro ao buscar RFQ" });
+    }
+  });
+
+  // POST /api/supplier/rfqs/:rfqId/quote - Enviar cotação
+  app.post("/api/supplier/rfqs/:rfqId/quote", requireAuth, requireOrgSelected, requireOrgType('supplier'), async (req, res) => {
+    try {
+      const orgId = req.currentOrg!.id;
+      const { rfqId } = req.params;
+      const { items } = req.body;
+
+      // Verificar convite válido
+      const invite = await storage.getValidSupplierInvite(rfqId, orgId);
+      if (!invite) {
+        return res.status(404).json({ message: "RFQ não encontrada ou você não tem acesso" });
+      }
+
+      // Verificar se já existe cotação
+      const existingQuotes = await storage.getQuotesByRfq(rfqId);
+      if (existingQuotes.some(q => q.supplierOrgId === orgId)) {
+        return res.status(400).json({ message: "Você já enviou uma cotação para esta RFQ" });
+      }
+
+      // Buscar itens da RFQ para calcular totais
+      const rfqItems = await storage.getRfqItems(rfqId);
+
+      // Calcular total
+      let totalAmount = 0;
+      for (const item of items) {
+        const rfqItem = rfqItems.find(ri => ri.id === item.rfqItemId);
+        if (rfqItem) {
+          totalAmount += item.price * rfqItem.quantity;
+        }
+      }
+
+      // Criar cotação
+      const quote = await storage.createQuote({
+        rfqId,
+        supplierOrgId: orgId,
+        totalAmount: totalAmount.toFixed(2),
+        status: 'submitted',
+        validUntil: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000), // 30 dias
+        paymentTerms: 'À combinar',
+        deliveryTerms: items[0]?.leadTime || '7 dias',
+        notes: '',
+      });
+
+      // Criar itens da cotação
+      for (const item of items) {
+        const rfqItem = rfqItems.find(ri => ri.id === item.rfqItemId);
+        if (rfqItem) {
+          await storage.createQuoteItem({
+            quoteId: quote.id,
+            rfqItemId: item.rfqItemId,
+            unitPrice: item.price.toFixed(2),
+            quantity: rfqItem.quantity,
+            leadTime: item.leadTime || '7 dias',
+            notes: item.notes || '',
+          });
+        }
+      }
+
+      // Atualizar status do convite
+      await storage.updateRfqInvite(invite.id, { status: 'quoted' });
+
+      res.json({ message: "Cotação enviada com sucesso", quoteId: quote.id });
+    } catch (error) {
+      console.error("Submit supplier quote error:", error);
+      res.status(500).json({ message: "Erro ao enviar cotação" });
+    }
+  });
+
   // ===== QUOTES (Supplier creates; Buyer reads for their RFQs) =====
   
   app.get("/api/quotes/rfq/:rfqId", requireAuth, requireOrgSelected, async (req, res) => {

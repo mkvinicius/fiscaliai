@@ -1,41 +1,72 @@
 import { useState, useEffect } from "react";
 import { useLocation, useRoute } from "wouter";
 import { useApp } from "@/lib/store";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { ArrowLeft, Loader2, Send, FileSpreadsheet, Clipboard } from "lucide-react";
+import { ArrowLeft, Loader2, Send, CheckCircle2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
+import { Skeleton } from "@/components/ui/skeleton";
+import { api } from "@/lib/api";
 
 export default function SupplierRFQDetail() {
   const [match, params] = useRoute("/app/supplier/rfqs/:id");
   const [_, setLocation] = useLocation();
-  const { rfqs, products, submitQuote, currentUser, quotes } = useApp();
+  const { currentUser } = useApp();
   const { toast } = useToast();
-  const [isLoading, setIsLoading] = useState(false);
-  
+  const queryClient = useQueryClient();
   const rfqId = params?.id;
-  const rfq = rfqs.find(r => r.id === rfqId);
-  const existingQuote = quotes.find(q => q.rfqId === rfqId && q.supplierOrgId === currentUser?.currentOrgId);
 
-  // Initialize quote items with 0 price
+  const { data: rfqData, isLoading, error } = useQuery({
+    queryKey: ['supplier-rfq-detail', rfqId],
+    queryFn: () => api.getSupplierRfqDetail(rfqId!),
+    enabled: !!rfqId,
+  });
+
+  const rfq = rfqData?.rfq;
+  const existingQuote = rfqData?.existingQuote;
+  const items = rfqData?.items || [];
+
   const [quoteItems, setQuoteItems] = useState<{rfqItemId: string, price: number, leadTime: string, notes: string}[]>([]);
 
   useEffect(() => {
-    if (rfq && quoteItems.length === 0) {
-      setQuoteItems(rfq.items.map(item => ({
+    if (items.length > 0 && quoteItems.length === 0) {
+      setQuoteItems(items.map((item: any) => ({
         rfqItemId: item.id,
         price: 0,
         leadTime: '7 dias',
         notes: ''
       })));
     }
-  }, [rfq]);
+  }, [items]);
 
-  if (!rfq) return <div>RFQ Não Encontrada</div>;
+  const submitMutation = useMutation({
+    mutationFn: async () => {
+      const response = await fetch(`/api/supplier/rfqs/${rfqId}/quote`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ items: quoteItems }),
+      });
+      if (!response.ok) {
+        const err = await response.json();
+        throw new Error(err.message || 'Erro ao enviar cotação');
+      }
+      return response.json();
+    },
+    onSuccess: () => {
+      toast({ title: "Cotação enviada com sucesso!" });
+      queryClient.invalidateQueries({ queryKey: ['supplier-rfq-detail', rfqId] });
+      setLocation("/app/supplier/rfqs");
+    },
+    onError: (err: any) => {
+      toast({ title: "Erro", description: err.message, variant: "destructive" });
+    },
+  });
 
   const handleUpdateItem = (index: number, field: string, value: any) => {
     const newItems = [...quoteItems];
@@ -43,36 +74,30 @@ export default function SupplierRFQDetail() {
     setQuoteItems(newItems);
   };
 
-  const handleSubmit = async () => {
-    setIsLoading(true);
-    
-    setTimeout(() => {
-      const totalAmount = quoteItems.reduce((sum, item) => {
-        const qty = rfq.items.find(i => i.id === item.rfqItemId)?.quantity || 0;
-        return sum + (item.price * qty);
-      }, 0);
-
-      submitQuote({
-        id: `quote-${Date.now()}`,
-        rfqId: rfq.id,
-        supplierOrgId: currentUser!.currentOrgId,
-        status: 'submitted',
-        items: quoteItems,
-        totalAmount,
-        submittedAt: new Date().toISOString()
-      });
-      
-      setIsLoading(false);
-      toast({ title: "Cotação enviada com sucesso!" });
-      setLocation("/app/supplier/rfqs");
-    }, 1000);
+  const handleSubmit = () => {
+    submitMutation.mutate();
   };
 
-  // Helper to get product name (mock lookup, ideally stored in item or fetched via ID)
-  const getProductName = (productId: string) => {
-    const p = products.find(p => p.id === productId);
-    return p ? `${p.name} (${p.sku})` : "Produto Desconhecido";
-  };
+  if (isLoading) {
+    return (
+      <div className="max-w-5xl mx-auto space-y-6 pb-20">
+        <Skeleton className="h-10 w-64" />
+        <Skeleton className="h-64 w-full" />
+      </div>
+    );
+  }
+
+  if (error || !rfq) {
+    return (
+      <div className="max-w-5xl mx-auto py-20 text-center">
+        <h2 className="text-xl font-bold text-destructive">RFQ não encontrada</h2>
+        <p className="text-muted-foreground mt-2">Você pode não ter acesso a esta cotação.</p>
+        <Button variant="outline" className="mt-4" onClick={() => setLocation("/app/supplier/rfqs")}>
+          Voltar
+        </Button>
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-5xl mx-auto space-y-6 pb-20">
@@ -95,11 +120,11 @@ export default function SupplierRFQDetail() {
          <Card className="bg-primary/5 border-primary/20">
            <CardContent className="pt-6 flex flex-col items-center justify-center py-12 text-center">
              <div className="h-12 w-12 rounded-full bg-primary/20 flex items-center justify-center text-primary mb-4">
-               <CheckCircle2Icon className="h-6 w-6" />
+               <CheckCircle2 className="h-6 w-6" />
              </div>
              <h3 className="text-xl font-bold">Cotação Enviada</h3>
              <p className="text-muted-foreground max-w-sm mt-2">
-               Você enviou uma cotação de {existingQuote.totalAmount.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}.
+               Você enviou uma cotação de {Number(existingQuote.totalAmount).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}.
                Aguardando decisão do comprador.
              </p>
            </CardContent>
@@ -119,11 +144,11 @@ export default function SupplierRFQDetail() {
                 <CardDescription>Preencha seu preço unitário e prazo de entrega para cada item.</CardDescription>
               </CardHeader>
               <CardContent className="space-y-6">
-                {rfq.items.map((item, index) => (
+                {items.map((item: any, index: number) => (
                   <div key={item.id} className="grid md:grid-cols-12 gap-4 items-end border-b pb-6 last:border-0 last:pb-0">
                     <div className="md:col-span-4 space-y-2">
                       <Label className="text-muted-foreground">Item</Label>
-                      <div className="font-medium">{getProductName(item.productId)}</div>
+                      <div className="font-medium">{item.productName || item.description || 'Produto'}</div>
                       <div className="text-sm text-muted-foreground">Qtd: {item.quantity} {item.unit}</div>
                       {item.notes && <div className="text-xs bg-secondary p-2 rounded">{item.notes}</div>}
                     </div>
@@ -136,6 +161,7 @@ export default function SupplierRFQDetail() {
                         step="0.01"
                         value={quoteItems[index]?.price || 0}
                         onChange={(e) => handleUpdateItem(index, 'price', Number(e.target.value))}
+                        data-testid={`input-price-${index}`}
                       />
                     </div>
   
@@ -145,6 +171,7 @@ export default function SupplierRFQDetail() {
                         value={quoteItems[index]?.leadTime || ''}
                         onChange={(e) => handleUpdateItem(index, 'leadTime', e.target.value)}
                         placeholder="ex: 7 dias"
+                        data-testid={`input-leadtime-${index}`}
                       />
                     </div>
   
@@ -163,8 +190,8 @@ export default function SupplierRFQDetail() {
               <Button variant="outline" onClick={() => window.history.back()}>
                 Cancelar
               </Button>
-              <Button onClick={handleSubmit} disabled={isLoading}>
-                {isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              <Button onClick={handleSubmit} disabled={submitMutation.isPending} data-testid="button-submit-quote">
+                {submitMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                 Enviar Cotação
               </Button>
             </div>
@@ -172,25 +199,5 @@ export default function SupplierRFQDetail() {
         </Tabs>
       )}
     </div>
-  );
-}
-
-function CheckCircle2Icon(props: React.SVGProps<SVGSVGElement>) {
-  return (
-    <svg
-      {...props}
-      xmlns="http://www.w3.org/2000/svg"
-      width="24"
-      height="24"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <circle cx="12" cy="12" r="10" />
-      <path d="m9 12 2 2 4-4" />
-    </svg>
   );
 }
