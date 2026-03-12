@@ -42,6 +42,8 @@ export interface IStorage {
     totalSavings: string;
     totalSimulations: number;
   }>;
+
+  getUserByStripeCustomerId(customerId: string): Promise<User | undefined>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -171,6 +173,11 @@ export class DatabaseStorage implements IStorage {
       totalSavings: totalSavings.toFixed(2),
       totalSimulations: simulations.length,
     };
+  }
+
+  async getUserByStripeCustomerId(customerId: string): Promise<User | undefined> {
+    const [user] = await db.select().from(users).where(eq(users.stripeCustomerId, customerId));
+    return user || undefined;
   }
 }
 

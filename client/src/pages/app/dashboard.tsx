@@ -131,19 +131,30 @@ export default function Dashboard() {
               </CardHeader>
               <CardContent>
                 <div className="space-y-3">
-                  {data.recentSimulations.map((sim) => (
-                    <div key={sim.id} className="flex items-center justify-between py-2 border-b last:border-0">
-                      <div>
-                        <p className="font-medium">Receita: R$ {parseFloat(sim.annualRevenue).toLocaleString("pt-BR")}</p>
-                        <p className="text-sm text-muted-foreground">Regime atual: {sim.currentRegime} | Melhor: {sim.bestRegime}</p>
+                  {data.recentSimulations.map((sim) => {
+                    const regimeLabel = (r: string | undefined) => {
+                      if (r === "simples") return "Simples Nacional";
+                      if (r === "presumido") return "Lucro Presumido";
+                      if (r === "real") return "Lucro Real";
+                      return r || "-";
+                    };
+                    return (
+                      <div key={sim.id} className="flex items-center justify-between py-2 border-b last:border-0">
+                        <div>
+                          <p className="font-medium">Receita: R$ {parseFloat(sim.annualRevenue).toLocaleString("pt-BR")}</p>
+                          <p className="text-sm text-muted-foreground">
+                            {regimeLabel(sim.currentRegime)} → {regimeLabel(sim.bestRegime)}
+                          </p>
+                        </div>
+                        <div className="text-right">
+                          <p className="font-bold text-emerald-600">
+                            {parseFloat(sim.potentialSaving || "0") > 0 ? `R$ ${parseFloat(sim.potentialSaving || "0").toLocaleString("pt-BR", { minimumFractionDigits: 2 })}/ano` : "Regime ideal"}
+                          </p>
+                          <p className="text-xs text-muted-foreground">{new Date(sim.createdAt).toLocaleDateString("pt-BR")}</p>
+                        </div>
                       </div>
-                      <div className="text-right">
-                        <p className="font-bold text-emerald-600">
-                          {parseFloat(sim.potentialSaving || "0") > 0 ? `Economia: R$ ${parseFloat(sim.potentialSaving || "0").toLocaleString("pt-BR")}` : "Regime ideal"}
-                        </p>
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </CardContent>
             </Card>

@@ -122,3 +122,5 @@ export const insertRegimeSimulationSchema = createInsertSchema(regimeSimulations
 });
 export type InsertRegimeSimulation = z.infer<typeof insertRegimeSimulationSchema>;
 export type RegimeSimulation = typeof regimeSimulations.$inferSelect;
+
+export * from "./models/chat";

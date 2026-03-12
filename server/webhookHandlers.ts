@@ -1,23 +1,18 @@
-// Blueprint: Stripe webhook handlers
-import { getStripeSync, getUncachableStripeClient } from './stripeClient';
+import { getUncachableStripeClient } from './stripeClient';
 import { storage } from './storage';
+
+const PLAN_MAP: Record<number, string> = {
+  9900: "starter",
+  29900: "pro",
+  59900: "business",
+};
 
 export class WebhookHandlers {
   static async processWebhook(payload: Buffer, signature: string): Promise<void> {
     if (!Buffer.isBuffer(payload)) {
-      throw new Error(
-        'STRIPE WEBHOOK ERROR: Payload must be a Buffer. ' +
-        'Received type: ' + typeof payload + '. ' +
-        'This usually means express.json() parsed the body before reaching this handler. ' +
-        'FIX: Ensure webhook route is registered BEFORE app.use(express.json()).'
-      );
+      throw new Error('Payload must be a Buffer.');
     }
 
-    // Process with stripe-replit-sync
-    const sync = await getStripeSync();
-    await sync.processWebhook(payload, signature);
-
-    // Also handle custom business logic
     const stripe = await getUncachableStripeClient();
     const event = stripe.webhooks.constructEvent(
       payload,
@@ -50,46 +45,45 @@ export class WebhookHandlers {
 
   static async handleCheckoutCompleted(session: any): Promise<void> {
     if (session.mode !== 'subscription') return;
-    
+
     const customerId = session.customer;
-    const subscriptionId = session.subscription;
-    
-    // Find org by customer ID and update subscription info
-    const org = await storage.getOrgByStripeCustomerId(customerId);
-    if (org) {
-      await storage.updateOrgStripe(org.id, customerId, 'empresarial', 'active');
-      console.log(`[stripe] Subscription activated for org ${org.id}`);
+    const plan = session.metadata?.plan || 'starter';
+
+    const user = await storage.getUserByStripeCustomerId(customerId);
+    if (user) {
+      await storage.updateUser(user.id, { plan, subscriptionStatus: 'active' });
+      console.log(`[stripe] Subscription activated for user ${user.id}, plan: ${plan}`);
     }
   }
 
   static async handleSubscriptionUpdated(subscription: any): Promise<void> {
     const customerId = subscription.customer;
-    const status = subscription.status; // active, past_due, canceled, etc.
-    
-    const org = await storage.getOrgByStripeCustomerId(customerId);
-    if (org) {
-      await storage.updateOrgStripe(org.id, customerId, 'empresarial', status);
-      console.log(`[stripe] Subscription updated for org ${org.id}: ${status}`);
+    const status = subscription.status;
+
+    const user = await storage.getUserByStripeCustomerId(customerId);
+    if (user) {
+      await storage.updateUser(user.id, { subscriptionStatus: status });
+      console.log(`[stripe] Subscription updated for user ${user.id}: ${status}`);
     }
   }
 
   static async handleSubscriptionDeleted(subscription: any): Promise<void> {
     const customerId = subscription.customer;
-    
-    const org = await storage.getOrgByStripeCustomerId(customerId);
-    if (org) {
-      await storage.updateOrgStripe(org.id, customerId, '', 'canceled');
-      console.log(`[stripe] Subscription canceled for org ${org.id}`);
+
+    const user = await storage.getUserByStripeCustomerId(customerId);
+    if (user) {
+      await storage.updateUser(user.id, { plan: 'free', subscriptionStatus: 'canceled' });
+      console.log(`[stripe] Subscription canceled for user ${user.id}`);
     }
   }
 
   static async handlePaymentFailed(invoice: any): Promise<void> {
     const customerId = invoice.customer;
-    
-    const org = await storage.getOrgByStripeCustomerId(customerId);
-    if (org) {
-      await storage.updateOrgStripe(org.id, customerId, org.subscriptionPlan || '', 'past_due');
-      console.log(`[stripe] Payment failed for org ${org.id}`);
+
+    const user = await storage.getUserByStripeCustomerId(customerId);
+    if (user) {
+      await storage.updateUser(user.id, { subscriptionStatus: 'past_due' });
+      console.log(`[stripe] Payment failed for user ${user.id}`);
     }
   }
 }

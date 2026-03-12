@@ -1,13 +1,16 @@
-import { Link } from "wouter";
+import { Link, useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ArrowRight, CheckCircle2, Shield, Zap, FileSearch, Calculator, TrendingUp, Upload, BarChart3, FileText } from "lucide-react";
+import { api } from "@/lib/api";
+import { useState } from "react";
 
 const PLANS = [
   {
     name: "Free",
     price: "R$ 0",
-    period: "",
+    period: "/mês",
+    stripePlan: null,
     description: "Diagnóstico inicial gratuito",
     features: ["1 empresa", "5 NF-e por mês", "Auditor NCM básico", "Simulador de regime"],
     cta: "Começar Grátis",
@@ -17,8 +20,9 @@ const PLANS = [
     name: "Starter",
     price: "R$ 99",
     period: "/mês",
+    stripePlan: "starter",
     description: "Para pequenas empresas",
-    features: ["3 empresas", "50 NF-e por mês", "Auditor NCM completo", "Simulador avançado", "Relatórios PDF", "Suporte por email"],
+    features: ["3 empresas", "50 NF-e por mês", "Auditor NCM com IA", "Simulador avançado", "Relatórios PDF", "Suporte por email"],
     cta: "Assinar Starter",
     highlight: false,
   },
@@ -26,6 +30,7 @@ const PLANS = [
     name: "Pro",
     price: "R$ 299",
     period: "/mês",
+    stripePlan: "pro",
     description: "Para escritórios contábeis",
     features: ["15 empresas", "NF-e ilimitadas", "Auditor NCM + CFOP + CEST", "Simulador com cenários", "Relatórios personalizados", "API de integração", "Suporte prioritário"],
     cta: "Assinar Pro",
@@ -35,14 +40,34 @@ const PLANS = [
     name: "Business",
     price: "R$ 599",
     period: "/mês",
+    stripePlan: "business",
     description: "Para grandes operações",
     features: ["Empresas ilimitadas", "NF-e ilimitadas", "Todos os módulos", "Recuperação de créditos", "Consultoria tributária IA", "Onboarding dedicado", "SLA garantido"],
-    cta: "Falar com Vendas",
+    cta: "Assinar Business",
     highlight: false,
   },
 ];
 
 export default function Landing() {
+  const [, setLocation] = useLocation();
+  const [checkoutLoading, setCheckoutLoading] = useState<string | null>(null);
+
+  const handlePlanClick = async (plan: typeof PLANS[number]) => {
+    if (!plan.stripePlan) {
+      setLocation("/auth/register");
+      return;
+    }
+    setCheckoutLoading(plan.name);
+    try {
+      const { url } = await api.createCheckout(plan.stripePlan);
+      if (url) window.location.href = url;
+    } catch {
+      setLocation("/auth/register");
+    } finally {
+      setCheckoutLoading(null);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-background" data-testid="landing-page">
       <nav className="border-b border-border/40 bg-background/80 backdrop-blur-xl sticky top-0 z-50">
@@ -236,11 +261,15 @@ export default function Landing() {
                       </li>
                     ))}
                   </ul>
-                  <Link href="/auth/register">
-                    <Button className={`w-full ${plan.highlight ? "bg-emerald-600 hover:bg-emerald-700" : ""}`} variant={plan.highlight ? "default" : "outline"} data-testid={`button-plan-${plan.name.toLowerCase()}`}>
-                      {plan.cta}
-                    </Button>
-                  </Link>
+                  <Button
+                    className={`w-full ${plan.highlight ? "bg-emerald-600 hover:bg-emerald-700" : ""}`}
+                    variant={plan.highlight ? "default" : "outline"}
+                    data-testid={`button-plan-${plan.name.toLowerCase()}`}
+                    disabled={checkoutLoading === plan.name}
+                    onClick={() => handlePlanClick(plan)}
+                  >
+                    {checkoutLoading === plan.name ? "Processando..." : plan.cta}
+                  </Button>
                 </CardContent>
               </Card>
             ))}

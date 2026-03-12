@@ -2,7 +2,7 @@
 
 ## Overview
 
-FiscalAI is an AI-powered tax intelligence SaaS platform for Brazilian businesses (PMEs) and accounting firms. The platform audits fiscal classifications (NCM/CFOP), simulates the optimal tax regime (Simples Nacional/Lucro Presumido/Lucro Real), and identifies recoverable tax credits. Plans: Free (diagnostic), R$99/month Starter, R$299/month Pro, R$599/month Business.
+FiscalAI is an AI-powered tax intelligence SaaS platform for Brazilian businesses (PMEs) and accounting firms. The platform audits fiscal classifications (NCM/CFOP), simulates the optimal tax regime (Simples Nacional/Lucro Presumido/Lucro Real), and identifies recoverable tax credits. Uses Claude AI (Anthropic) for intelligent analysis. Plans: Free (diagnostic), R$99/month Starter, R$299/month Pro, R$599/month Business.
 
 ## User Preferences
 
@@ -19,27 +19,52 @@ Preferred communication style: Simple, everyday language (Portuguese/Brazilian).
 - **Theme**: next-themes for dark/light mode support
 
 ### Frontend Page Structure
-- `/` - Landing page (value prop, features, pricing, CTA)
+- `/` - Landing page (value prop, features, pricing with Stripe checkout, CTA)
 - `/auth/login` - Login page
 - `/auth/register` - Registration page
-- `/app/dashboard` - Main dashboard with stats overview
-- `/app/auditor` - NCM Auditor (upload XML NF-e, analysis results)
-- `/app/simulador` - Tax Regime Simulator (Simples vs Presumido vs Real)
+- `/app/dashboard` - Main dashboard with stats overview + recent simulations
+- `/app/auditor` - NCM Auditor (upload XML/CSV/Excel, AI-powered analysis, PDF reports)
+- `/app/simulador` - Tax Regime Simulator (Simples vs Presumido vs Real + AI analysis with markdown rendering)
 - `/app/empresas` - Company management (CRUD)
 
 ### Backend Architecture
 - **Framework**: Express.js with TypeScript
 - **API Pattern**: RESTful endpoints under `/api/`
+- **AI Integration**: Anthropic Claude via Replit AI Integrations (no API key needed)
+  - Claude Haiku: fast NCM auditing and CSV column detection
+  - Claude Sonnet: deep regime analysis and complex document processing
+- **Payments**: Stripe integration for subscription billing (checkout sessions, webhooks, billing portal)
 - **Session Management**: Express sessions with connect-pg-simple (PostgreSQL)
 - **Authentication**: Passport.js with Local Strategy, bcrypt for password hashing
-- **File Upload**: Multer (memory storage) for NF-e XML uploads
+- **File Upload**: Multer (memory storage, 50MB limit) for XML, CSV, Excel
+- **File Parsing**: xml2js for NF-e XML, xlsx for CSV/Excel spreadsheets
+- **Reports**: Server-side HTML report generation for audit results (print-to-PDF via browser)
 - **Build System**: esbuild for server bundling, Vite for client
+
+### AI Service Layer (`server/ai-service.ts`)
+- `auditNcmWithAI()` / `auditNcmBatchWithAI()`: AI-powered NCM classification audit (batches of 20)
+- `analyzeRegimeWithAI()`: Executive tax regime recommendation with risks and next steps
+- `analyzeCsvDataWithAI()`: Intelligent column detection for unknown spreadsheet formats
+- Fallback to rule-based analysis if AI is unavailable
+
+### File Parser (`server/file-parser.ts`)
+- Parses CSV, XLS, XLSX files using `xlsx` library
+- Auto-detects columns (product name, NCM, CFOP, quantities, values)
+- Normalizes Brazilian number formats (R$ 1.234,56)
+- Falls back to AI column detection when headers don't match patterns
+
+### Stripe Integration
+- **Client**: `server/stripeClient.ts` - Stripe SDK initialization with env var fallback
+- **Webhooks**: `server/webhookHandlers.ts` - Handles checkout.session.completed, subscription updates, payment failures
+- **Webhook route**: Registered before express.json() in `server/index.ts` for raw body parsing
+- **Checkout flow**: Landing page plan buttons → `/api/stripe/create-checkout` → Stripe hosted checkout → webhook updates user plan
+- **Billing portal**: `/api/stripe/portal` → Stripe customer portal for managing subscriptions
 
 ### Database Layer
 - **ORM**: Drizzle ORM with PostgreSQL dialect
 - **Schema Location**: `shared/schema.ts`
 - **Table prefix**: `fiscal_` (to avoid conflicts with legacy tables)
-- **Key Tables**: fiscal_users, fiscal_companies, fiscal_nfe_uploads, fiscal_nfe_items, fiscal_regime_simulations
+- **Key Tables**: fiscal_users (with stripeCustomerId, subscriptionStatus), fiscal_companies, fiscal_nfe_uploads, fiscal_nfe_items, fiscal_regime_simulations, conversations, messages
 
 ### Authentication
 - Simple user-based auth (no multi-tenant/multi-org)
@@ -49,26 +74,35 @@ Preferred communication style: Simple, everyday language (Portuguese/Brazilian).
 
 ### Core Features
 
-#### 1. NCM Auditor
-- Upload NF-e XML files
-- Parse XML to extract items (product name, NCM, CFOP, CST, values, tax rates)
-- Audit each NCM against known issue database
-- Detect: incorrect NCM, generic NCM (ending in 00/90/99), incomplete NCM
-- Calculate potential savings per item
-- Display results with suggested corrections
+#### 1. NCM Auditor (AI-Powered)
+- Upload NF-e XML, CSV, or Excel files
+- Parse files to extract items (product name, NCM, CFOP, CST, values, tax rates)
+- AI audits each NCM using Claude Haiku (with legal basis citations)
+- Detects: incorrect NCM, generic NCM, incomplete NCM, better classification options
+- Calculates potential savings per item
+- Falls back to rule-based detection if AI unavailable
+- HTML report generation for audit results (printable/PDF)
 
-#### 2. Tax Regime Simulator
+#### 2. Tax Regime Simulator (AI-Enhanced)
 - Input: annual revenue, payroll, expenses, sector, current regime
-- Calculates: Simples Nacional, Lucro Presumido, Lucro Real
-- Simples: progressive rates based on revenue brackets
+- Calculates: Simples Nacional, Lucro Presumido, Lucro Real (deterministic)
+- AI generates executive analysis with risks, recommendations, and next steps
+- Markdown-aware rendering of AI analysis (headings, numbered lists, bold text)
+- Simples: progressive rates based on revenue brackets (Anexos I-V)
 - Presumido: sector-based presumption rates + IRPJ + CSLL + PIS/COFINS
 - Real: actual profit-based + PIS/COFINS credits
-- Outputs: best regime recommendation + potential annual savings
+- Outputs: best regime recommendation + potential annual savings + AI parecer
 
 #### 3. Dashboard
 - Total companies, uploads, issues found, potential savings
 - Quick access to auditor and simulator
-- Recent simulation history
+- Recent simulation history with formatted regime labels and dates
+
+#### 4. Stripe Subscriptions
+- Free, Starter (R$99), Pro (R$299), Business (R$599) plans
+- Stripe Checkout for subscription creation
+- Webhook handling for plan activation/cancellation
+- Billing portal for subscription management
 
 ### API Endpoints
 - `POST /api/auth/register` - Register new user
@@ -79,28 +113,49 @@ Preferred communication style: Simple, everyday language (Portuguese/Brazilian).
 - `POST /api/companies` - Create company
 - `PATCH /api/companies/:id` - Update company
 - `DELETE /api/companies/:id` - Delete company
-- `POST /api/nfe/upload` - Upload and audit NF-e XML (multipart/form-data)
+- `POST /api/nfe/upload` - Upload and audit file (XML/CSV/XLSX, multipart/form-data, AI-powered)
 - `GET /api/nfe/uploads/:companyId` - List uploads for company
 - `GET /api/nfe/items/:uploadId` - Get audit results for upload
-- `POST /api/simulator/regime` - Run regime simulation
+- `POST /api/simulator/regime` - Run regime simulation (with AI analysis)
 - `GET /api/simulator/history` - Simulation history
 - `GET /api/dashboard` - Dashboard stats
+- `POST /api/stripe/create-checkout` - Create Stripe checkout session for plan upgrade
+- `POST /api/stripe/portal` - Open Stripe billing portal
+- `GET /api/stripe/status` - Get current subscription status
+- `POST /api/stripe/webhook` - Stripe webhook handler (raw body)
+- `GET /api/reports/audit/:uploadId` - HTML audit report (printable)
 
 ## External Dependencies
+
+### AI
+- **Anthropic Claude**: Via Replit AI Integrations (AI_INTEGRATIONS_ANTHROPIC_BASE_URL/API_KEY)
+- Models: claude-haiku-4-5 (fast/cheap), claude-sonnet-4-6 (capable)
+
+### Payments
+- **Stripe**: Subscription billing via Stripe Checkout + Webhooks
+- Uses env vars STRIPE_SECRET_KEY, STRIPE_PUBLISHABLE_KEY, STRIPE_WEBHOOK_SECRET
 
 ### Database
 - **PostgreSQL**: Primary data store via `DATABASE_URL`
 - **Drizzle ORM**: Type-safe database operations with Zod schema validation
 
 ### Key NPM Packages
+- `@anthropic-ai/sdk`: Anthropic Claude AI client
+- `stripe`: Stripe payment integration
+- `xlsx`: Excel/CSV file parsing
 - `drizzle-orm` / `drizzle-kit`: Database ORM and migrations
 - `express-session` / `passport` / `passport-local`: Authentication
 - `bcrypt`: Password hashing
-- `multer`: File upload handling
+- `multer`: File upload handling (50MB limit)
 - `@tanstack/react-query`: Frontend data fetching
 - `zod` / `drizzle-zod`: Schema validation
+- `p-limit` / `p-retry`: Rate limiting and retry for AI calls
 
 ### Environment Variables Required
 - `DATABASE_URL`: PostgreSQL connection string
 - `SESSION_SECRET`: Session encryption key (has dev fallback)
-- Stripe credentials (available but not yet integrated in MVP)
+- `AI_INTEGRATIONS_ANTHROPIC_BASE_URL`: Anthropic API proxy (auto-set by Replit)
+- `AI_INTEGRATIONS_ANTHROPIC_API_KEY`: Anthropic API key (auto-set by Replit)
+- `STRIPE_SECRET_KEY`: Stripe secret key for API calls
+- `STRIPE_PUBLISHABLE_KEY`: Stripe publishable key for frontend
+- `STRIPE_WEBHOOK_SECRET`: Stripe webhook signature verification

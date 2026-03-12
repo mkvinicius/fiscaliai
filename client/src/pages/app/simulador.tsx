@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
-import { Calculator, TrendingUp, Loader2, CheckCircle2, ArrowRight } from "lucide-react";
+import { Calculator, TrendingUp, Loader2, CheckCircle2, Brain } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 
 const SECTORS = [
@@ -84,11 +84,17 @@ export default function Simulador() {
     }
   };
 
+  const regimeLabel = (regime: string) => {
+    if (regime === "simples") return "Simples Nacional";
+    if (regime === "presumido") return "Lucro Presumido";
+    return "Lucro Real";
+  };
+
   return (
     <div className="space-y-6" data-testid="simulador-page">
       <div>
         <h1 className="text-3xl font-bold tracking-tight">Simulador de Regime Tributário</h1>
-        <p className="text-muted-foreground mt-1">Compare Simples, Presumido e Real para encontrar o melhor regime</p>
+        <p className="text-muted-foreground mt-1">Compare Simples, Presumido e Real com análise de IA</p>
       </div>
 
       <div className="grid lg:grid-cols-2 gap-6">
@@ -152,8 +158,17 @@ export default function Simulador() {
                 </div>
               </div>
               <Button type="submit" className="w-full bg-purple-600 hover:bg-purple-700" disabled={simulateMutation.isPending} data-testid="button-simulate">
-                {simulateMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Calculator className="h-4 w-4 mr-2" />}
-                Simular
+                {simulateMutation.isPending ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                    Analisando com IA...
+                  </>
+                ) : (
+                  <>
+                    <Brain className="h-4 w-4 mr-2" />
+                    Simular com IA
+                  </>
+                )}
               </Button>
             </form>
           </CardContent>
@@ -217,7 +232,7 @@ export default function Simulador() {
                   <div className="flex items-center gap-3">
                     <TrendingUp className="h-8 w-8 text-emerald-600" />
                     <div>
-                      <p className="text-sm text-emerald-700 dark:text-emerald-400">Economia potencial ao mudar para {result.bestRegime}</p>
+                      <p className="text-sm text-emerald-700 dark:text-emerald-400">Economia potencial ao mudar para {regimeLabel(result.bestRegime)}</p>
                       <p className="text-3xl font-bold text-emerald-700 dark:text-emerald-400" data-testid="text-regime-saving">
                         {formatCurrency(result.potentialSaving)}/ano
                       </p>
@@ -238,14 +253,39 @@ export default function Simulador() {
                 </CardContent>
               </Card>
             )}
+
+            {result.aiAnalysis && (
+              <Card className="border-purple-200 dark:border-purple-800">
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2 text-purple-700 dark:text-purple-400">
+                    <Brain className="h-5 w-5" /> Análise do Consultor IA
+                  </CardTitle>
+                  <CardDescription>Recomendação personalizada gerada por inteligência artificial</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <div className="space-y-3" data-testid="text-ai-analysis">
+                    {result.aiAnalysis.split("\n").map((line: string, i: number) => {
+                      const trimmed = line.trim();
+                      if (!trimmed) return null;
+                      if (trimmed.startsWith("# ")) return <h3 key={i} className="text-lg font-bold text-foreground mt-4">{trimmed.replace(/^#+ /, "")}</h3>;
+                      if (trimmed.startsWith("## ")) return <h4 key={i} className="text-base font-semibold text-foreground mt-3">{trimmed.replace(/^#+ /, "")}</h4>;
+                      if (trimmed.startsWith("### ")) return <h5 key={i} className="text-sm font-semibold text-foreground mt-2">{trimmed.replace(/^#+ /, "")}</h5>;
+                      if (/^\d+\./.test(trimmed)) return <p key={i} className="text-sm text-muted-foreground leading-relaxed pl-4">{trimmed.replace(/\*\*(.*?)\*\*/g, "$1")}</p>;
+                      return <p key={i} className="text-sm text-muted-foreground leading-relaxed">{trimmed.replace(/\*\*(.*?)\*\*/g, "$1")}</p>;
+                    })}
+                  </div>
+                </CardContent>
+              </Card>
+            )}
           </div>
         )}
 
         {!result && (
           <Card className="border-dashed flex items-center justify-center">
             <CardContent className="py-16 text-center">
-              <Calculator className="h-16 w-16 text-muted-foreground/30 mx-auto mb-4" />
+              <Brain className="h-16 w-16 text-muted-foreground/30 mx-auto mb-4" />
               <p className="text-muted-foreground">Preencha os dados e clique em Simular para ver o comparativo</p>
+              <p className="text-xs text-purple-600 mt-2">Inclui análise personalizada de IA</p>
             </CardContent>
           </Card>
         )}

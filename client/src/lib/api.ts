@@ -113,6 +113,25 @@ class ApiService {
   async getDashboard(): Promise<{ stats: DashboardStats; companies: Company[]; recentSimulations: RegimeSimulation[] }> {
     return this.request('/dashboard');
   }
+
+  async createCheckout(plan: string): Promise<{ url: string }> {
+    return this.request('/stripe/create-checkout', {
+      method: 'POST',
+      body: JSON.stringify({ plan }),
+    });
+  }
+
+  async openBillingPortal(): Promise<{ url: string }> {
+    return this.request('/stripe/portal', { method: 'POST' });
+  }
+
+  async getSubscriptionStatus(): Promise<{ plan: string; subscriptionStatus: string | null; hasStripeCustomer: boolean }> {
+    return this.request('/stripe/status');
+  }
+
+  getAuditReportUrl(uploadId: string): string {
+    return `/api/reports/audit/${uploadId}`;
+  }
 }
 
 export const api = new ApiService();
