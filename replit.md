@@ -1,92 +1,106 @@
-# Hub Pedidos - B2B Procurement Platform
+# FiscalAI - Inteligência Tributária com IA
 
 ## Overview
 
-Hub Pedidos is a multi-tenant B2B SaaS procurement platform that connects buyers and suppliers. The platform enables buyers to manage inventory, create RFQs (Request for Quotations), compare supplier quotes, and generate purchase orders. Suppliers can respond to RFQs, submit quotes, and manage their sales pipeline. The system supports multiple organizations with role-based access control, multi-language UI (pt-BR, es, en), and Stripe integration for subscription billing.
+FiscalAI is an AI-powered tax intelligence SaaS platform for Brazilian businesses (PMEs) and accounting firms. The platform audits fiscal classifications (NCM/CFOP), simulates the optimal tax regime (Simples Nacional/Lucro Presumido/Lucro Real), and identifies recoverable tax credits. Plans: Free (diagnostic), R$99/month Starter, R$299/month Pro, R$599/month Business.
 
 ## User Preferences
 
-Preferred communication style: Simple, everyday language.
+Preferred communication style: Simple, everyday language (Portuguese/Brazilian).
 
 ## System Architecture
 
 ### Frontend Architecture
 - **Framework**: React with TypeScript, built using Vite
 - **Routing**: Wouter (lightweight React router)
-- **State Management**: React Context API with custom `AppProvider` store
-- **Data Fetching**: TanStack React Query for server state management
-- **Styling**: Tailwind CSS v4 with shadcn/ui component library (New York style)
+- **State Management**: React Context API with `AppProvider`
+- **Data Fetching**: TanStack React Query
+- **Styling**: Tailwind CSS v4 with shadcn/ui component library
 - **Theme**: next-themes for dark/light mode support
-- **UI Components**: Radix UI primitives wrapped with custom styling
 
-The frontend follows a page-based structure under `client/src/pages/` with separate flows for buyers and suppliers. Dashboard layouts include sidebar navigation and a topbar with user/org context switching.
+### Frontend Page Structure
+- `/` - Landing page (value prop, features, pricing, CTA)
+- `/auth/login` - Login page
+- `/auth/register` - Registration page
+- `/app/dashboard` - Main dashboard with stats overview
+- `/app/auditor` - NCM Auditor (upload XML NF-e, analysis results)
+- `/app/simulador` - Tax Regime Simulator (Simples vs Presumido vs Real)
+- `/app/empresas` - Company management (CRUD)
 
 ### Backend Architecture
 - **Framework**: Express.js with TypeScript
-- **API Pattern**: RESTful endpoints under `/api/` prefix
-- **Session Management**: Express sessions with MemoryStore (development) or connect-pg-simple (production)
+- **API Pattern**: RESTful endpoints under `/api/`
+- **Session Management**: Express sessions with connect-pg-simple (PostgreSQL)
 - **Authentication**: Passport.js with Local Strategy, bcrypt for password hashing
+- **File Upload**: Multer (memory storage) for NF-e XML uploads
 - **Build System**: esbuild for server bundling, Vite for client
 
 ### Database Layer
 - **ORM**: Drizzle ORM with PostgreSQL dialect
-- **Schema Location**: `shared/schema.ts` - shared between frontend and backend
-- **Migrations**: Drizzle Kit with `db:push` command
-- **Key Tables**: users, orgs, user_roles, products, stock_movements, rfqs, rfq_items, rfq_invites, quotes, quote_items, purchase_orders, threads, messages
+- **Schema Location**: `shared/schema.ts`
+- **Table prefix**: `fiscal_` (to avoid conflicts with legacy tables)
+- **Key Tables**: fiscal_users, fiscal_companies, fiscal_nfe_uploads, fiscal_nfe_items, fiscal_regime_simulations
 
-### Multi-Tenancy Model
-- Organizations (orgs) are isolated by CNPJ (Brazilian tax ID)
-- Users belong to orgs via `user_roles` junction table
-- Each user can have different roles in different organizations
-- Data isolation enforced at the storage layer - users can only access data from their associated organizations
+### Authentication
+- Simple user-based auth (no multi-tenant/multi-org)
+- Session-based with Passport.js
+- Users own companies (1:N relationship)
+- Protected routes require `requireAuth` middleware
 
-### Role-Based Access Control
-Buyer roles: buyer_owner, buyer_admin, buyer_operator, buyer_viewer
-Supplier roles: supplier_owner, supplier_sales, supplier_viewer
+### Core Features
 
-### Authentication Flow
-- Session-based authentication using Passport.js
-- Users register with organization creation (buyer or supplier type)
-- Login returns user + current organization context
-- Protected routes require session authentication via `requireAuth` middleware
+#### 1. NCM Auditor
+- Upload NF-e XML files
+- Parse XML to extract items (product name, NCM, CFOP, CST, values, tax rates)
+- Audit each NCM against known issue database
+- Detect: incorrect NCM, generic NCM (ending in 00/90/99), incomplete NCM
+- Calculate potential savings per item
+- Display results with suggested corrections
 
-### MVP Core Features (Quotation Workflow)
-- **Quick RFQ**: Paste-to-parse mode creates RFQ items from text list (deterministic regex parser, not LLM)
-- **Bulk Invite**: POST /api/rfqs/:id/invite sends invites to multiple suppliers
-- **Comparative Analysis**: GET /api/rfqs/:id/analysis auto-aggregates best quotes per item
-- **Order Generation**: POST /api/rfqs/:id/generate-orders creates purchase orders by supplier
-- **Order Sending**: POST /api/orders/:id/send generates WhatsApp-ready text for copy
+#### 2. Tax Regime Simulator
+- Input: annual revenue, payroll, expenses, sector, current regime
+- Calculates: Simples Nacional, Lucro Presumido, Lucro Real
+- Simples: progressive rates based on revenue brackets
+- Presumido: sector-based presumption rates + IRPJ + CSLL + PIS/COFINS
+- Real: actual profit-based + PIS/COFINS credits
+- Outputs: best regime recommendation + potential annual savings
 
-### Multi-Tenant Security (P0 Hardening)
-- **requireOrgSelected middleware**: Validates user ownership of selected org via DB query (user_roles) on EVERY protected request
-- **Request context**: After validation, req.currentOrg and req.currentOrgRole are populated with DB-verified data
-- **SQL-level filtering**: Critical endpoints use storage methods with AND(eq(table.id, id), eq(table.orgId, orgId)) predicates
-- **Write guards**: requireBuyerWrite/requireSupplierWrite use DB-validated req.currentOrgRole
-- **Invite whitelist**: Supplier access to RFQs requires invite status in ['pending', 'viewed', 'quoted']
-- **Key storage methods**: getRfqByIdForBuyer, getValidSupplierInvite, getPurchaseOrderByIdForBuyer/Supplier
+#### 3. Dashboard
+- Total companies, uploads, issues found, potential savings
+- Quick access to auditor and simulator
+- Recent simulation history
+
+### API Endpoints
+- `POST /api/auth/register` - Register new user
+- `POST /api/auth/login` - Login
+- `POST /api/auth/logout` - Logout
+- `GET /api/auth/me` - Current user session
+- `GET /api/companies` - List user's companies
+- `POST /api/companies` - Create company
+- `PATCH /api/companies/:id` - Update company
+- `DELETE /api/companies/:id` - Delete company
+- `POST /api/nfe/upload` - Upload and audit NF-e XML (multipart/form-data)
+- `GET /api/nfe/uploads/:companyId` - List uploads for company
+- `GET /api/nfe/items/:uploadId` - Get audit results for upload
+- `POST /api/simulator/regime` - Run regime simulation
+- `GET /api/simulator/history` - Simulation history
+- `GET /api/dashboard` - Dashboard stats
 
 ## External Dependencies
 
 ### Database
-- **PostgreSQL**: Primary data store via `DATABASE_URL` environment variable
+- **PostgreSQL**: Primary data store via `DATABASE_URL`
 - **Drizzle ORM**: Type-safe database operations with Zod schema validation
-
-### Payment Processing
-- **Stripe**: Subscription billing for buyer organizations
-- **stripe-replit-sync**: Manages Stripe schema and webhook synchronization
-- Stripe products/prices stored in dedicated `stripe` schema
-- Webhook handlers for checkout completion, subscription updates, and payment failures
-
-### Environment Variables Required
-- `DATABASE_URL`: PostgreSQL connection string
-- `SESSION_SECRET`: Session encryption key (has dev fallback)
-- `REPLIT_DOMAINS`: Used for Stripe webhook URL construction
-- Stripe credentials managed via Replit connectors
 
 ### Key NPM Packages
 - `drizzle-orm` / `drizzle-kit`: Database ORM and migrations
 - `express-session` / `passport` / `passport-local`: Authentication
 - `bcrypt`: Password hashing
+- `multer`: File upload handling
 - `@tanstack/react-query`: Frontend data fetching
 - `zod` / `drizzle-zod`: Schema validation
-- `stripe`: Payment processing SDK
+
+### Environment Variables Required
+- `DATABASE_URL`: PostgreSQL connection string
+- `SESSION_SECRET`: Session encryption key (has dev fallback)
+- Stripe credentials (available but not yet integrated in MVP)

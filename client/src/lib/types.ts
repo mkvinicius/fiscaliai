@@ -1,136 +1,88 @@
-export type Role = 
-  | 'buyer_owner' | 'buyer_admin' | 'buyer_operator' | 'buyer_viewer'
-  | 'supplier_owner' | 'supplier_sales' | 'supplier_viewer';
-
-export type OrgType = 'buyer' | 'supplier';
-
-export interface Org {
-  id: string;
-  name: string;
-  cnpj: string;
-  type: OrgType;
-  currency: string;
-  locale: string;
-  referralCode?: string; // For suppliers
-}
-
 export interface User {
   id: string;
   email: string;
   name: string;
-  currentOrgId: string;
-  roles: Record<string, Role>; // orgId -> Role
+  plan: string;
+  createdAt: string;
 }
 
-export interface Product {
+export interface Company {
   id: string;
-  orgId: string;
+  userId: string;
   name: string;
-  sku: string;
-  description?: string;
-  unit: string;
-  minQty: number;
-  targetQty: number;
-  currentQty: number;
-  price?: number;
-}
-
-export interface StockMovement {
-  id: string;
-  orgId: string;
-  productId: string;
-  type: 'IN' | 'OUT' | 'ADJUST' | 'COUNT';
-  quantity: number;
-  date: string;
-  notes?: string;
-}
-
-export interface RFQItem {
-  id: string;
-  productId: string;
-  quantity: number;
-  unit: string;
-  notes?: string;
-}
-
-// New Entity: RFQ Invite
-// Tracks the lifecycle of a supplier invitation independently of the quote
-export interface RFQInvite {
-  id: string;
-  rfqId: string;
-  supplierOrgId: string;
-  status: 'pending' | 'viewed' | 'declined' | 'quoted';
-  sentAt: string;
-  viewedAt?: string;
-}
-
-export interface RFQ {
-  id: string;
-  orgId: string; // Buyer Org
-  title: string;
-  status: 'draft' | 'open' | 'closed' | 'awarded';
-  dueDate: string;
-  createdAt: string;
-  items: RFQItem[];
-  // supplierIds removed in favor of RFQInvite entity relation
-}
-
-export interface QuoteItem {
-  rfqItemId: string;
-  price: number;
-  leadTime?: string;
-  notes?: string;
-}
-
-export interface Quote {
-  id: string;
-  rfqId: string;
-  supplierOrgId: string;
-  status: 'draft' | 'submitted' | 'accepted' | 'declined';
-  items: QuoteItem[];
-  totalAmount: number;
-  paymentTerms?: string;
-  freightCost?: number;
-  submittedAt?: string;
-}
-
-// Strict typing for Order Items
-export interface OrderItem {
-  productId: string; // ID from the supplier's catalog (if mapped) or buyer's catalog
-  productName: string; // Snapshot of name at time of purchase
-  quantity: number;
-  unitPrice: number;
-  total: number;
-  unit: string;
-}
-
-export interface PurchaseOrder {
-  id: string;
-  buyerOrgId: string;
-  supplierOrgId: string;
-  rfqId?: string;
-  quoteId?: string;
-  status: 'pending' | 'accepted' | 'in_delivery' | 'delivered' | 'canceled';
-  items: OrderItem[]; // Replaced any[] with OrderItem[]
-  totalAmount: number;
-  createdAt: string;
-  history: { status: string; date: string; userId: string }[];
-}
-
-export interface Message {
-  id: string;
-  threadId: string;
-  senderId: string;
-  content: string;
-  attachments?: { name: string; url: string }[];
+  cnpj: string;
+  cnae?: string;
+  regime: string;
+  state: string;
+  sector?: string;
+  monthlyRevenue?: string;
+  monthlyPayroll?: string;
+  monthlyExpenses?: string;
   createdAt: string;
 }
 
-export interface Thread {
+export interface NfeUpload {
   id: string;
-  buyerOrgId: string;
-  supplierOrgId: string;
-  contextType: 'general' | 'rfq' | 'po';
-  contextId?: string;
-  lastMessageAt: string;
+  companyId: string;
+  userId: string;
+  fileName: string;
+  status: string;
+  totalItems: number;
+  issuesFound: number;
+  potentialSavings: string;
+  createdAt: string;
+}
+
+export interface NfeItem {
+  id: string;
+  uploadId: string;
+  companyId: string;
+  productName: string;
+  ncmCurrent: string;
+  ncmSuggested?: string;
+  cfop?: string;
+  cst?: string;
+  unitValue: string;
+  quantity: string;
+  totalValue: string;
+  icmsRate?: string;
+  icmsValue?: string;
+  pisRate?: string;
+  cofinsRate?: string;
+  ipiRate?: string;
+  hasIssue: boolean;
+  issueType?: string;
+  issueDescription?: string;
+  suggestedFix?: string;
+  potentialSaving: string;
+  createdAt: string;
+}
+
+export interface RegimeSimulation {
+  id: string;
+  companyId?: string;
+  userId: string;
+  annualRevenue: string;
+  annualPayroll: string;
+  annualExpenses: string;
+  sector: string;
+  currentRegime: string;
+  simplesTotal?: string;
+  simplesRate?: string;
+  presumidoTotal?: string;
+  presumidoRate?: string;
+  realTotal?: string;
+  realRate?: string;
+  bestRegime?: string;
+  potentialSaving?: string;
+  details?: any;
+  createdAt: string;
+}
+
+export interface DashboardStats {
+  totalCompanies: number;
+  totalUploads: number;
+  totalIssues: number;
+  totalSavings: string;
+  totalSimulations: number;
 }

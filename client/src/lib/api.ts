@@ -1,26 +1,6 @@
-import type { User, Org, Product, RFQ, Quote, PurchaseOrder } from './types';
+import type { User, Company, NfeUpload, NfeItem, RegimeSimulation, DashboardStats } from './types';
 
 const API_BASE = '/api';
-
-export interface AuthResponse {
-  user: User;
-  org: Org;
-}
-
-export interface LoginCredentials {
-  email: string;
-  password: string;
-}
-
-export interface RegisterData {
-  email: string;
-  password: string;
-  name: string;
-  orgName: string;
-  cnpj: string;
-  orgType: 'buyer' | 'supplier';
-  referralCode?: string;
-}
 
 class ApiService {
   private async request<T>(url: string, options?: RequestInit): Promise<T> {
@@ -30,7 +10,7 @@ class ApiService {
         'Content-Type': 'application/json',
         ...options?.headers,
       },
-      credentials: 'include', // Important for sessions
+      credentials: 'include',
     });
 
     if (!response.ok) {
@@ -41,18 +21,17 @@ class ApiService {
     return response.json();
   }
 
-  // Authentication
-  async login(credentials: LoginCredentials): Promise<AuthResponse> {
+  async login(email: string, password: string): Promise<{ user: User }> {
     return this.request('/auth/login', {
       method: 'POST',
-      body: JSON.stringify(credentials),
+      body: JSON.stringify({ email, password }),
     });
   }
 
-  async register(data: RegisterData): Promise<AuthResponse> {
+  async register(name: string, email: string, password: string): Promise<{ user: User }> {
     return this.request('/auth/register', {
       method: 'POST',
-      body: JSON.stringify(data),
+      body: JSON.stringify({ name, email, password }),
     });
   }
 
@@ -60,255 +39,79 @@ class ApiService {
     return this.request('/auth/logout', { method: 'POST' });
   }
 
-  async getCurrentUser(): Promise<AuthResponse> {
+  async getCurrentUser(): Promise<{ user: User }> {
     return this.request('/auth/me');
   }
 
-  async switchOrg(orgId: string): Promise<{ org: Org }> {
-    return this.request(`/auth/switch-org/${orgId}`, { method: 'POST' });
+  async getCompanies(): Promise<Company[]> {
+    return this.request('/companies');
   }
 
-  // Products
-  async getProducts(): Promise<Product[]> {
-    return this.request('/products');
-  }
-
-  async createProduct(product: Omit<Product, 'id' | 'orgId'>): Promise<Product> {
-    return this.request('/products', {
+  async createCompany(data: Partial<Company>): Promise<Company> {
+    return this.request('/companies', {
       method: 'POST',
-      body: JSON.stringify(product),
+      body: JSON.stringify(data),
     });
   }
 
-  async updateProduct(id: string, updates: Partial<Product>): Promise<Product> {
-    return this.request(`/products/${id}`, {
+  async updateCompany(id: string, data: Partial<Company>): Promise<Company> {
+    return this.request(`/companies/${id}`, {
       method: 'PATCH',
-      body: JSON.stringify(updates),
+      body: JSON.stringify(data),
     });
   }
 
-  async deleteProduct(id: string): Promise<void> {
-    return this.request(`/products/${id}`, { method: 'DELETE' });
+  async deleteCompany(id: string): Promise<void> {
+    return this.request(`/companies/${id}`, { method: 'DELETE' });
   }
 
-  // RFQs
-  async getRfqs(): Promise<RFQ[]> {
-    return this.request('/rfqs');
+  async uploadNfe(companyId: string, file: File): Promise<any> {
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('companyId', companyId);
+
+    const response = await fetch(`${API_BASE}/nfe/upload`, {
+      method: 'POST',
+      body: formData,
+      credentials: 'include',
+    });
+
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({ message: 'Erro no upload' }));
+      throw new Error(error.message);
+    }
+
+    return response.json();
   }
 
-  async getRfqDetail(id: string): Promise<RFQ> {
-    return this.request(`/rfqs/${id}`);
+  async getNfeUploads(companyId: string): Promise<NfeUpload[]> {
+    return this.request(`/nfe/uploads/${companyId}`);
   }
 
-  async createRfq(data: {
-    title: string;
-    dueDate: string;
-    items: any[];
-    supplierIds?: string[];
-  }): Promise<RFQ> {
-    return this.request('/rfqs', {
+  async getNfeItems(uploadId: string): Promise<{ upload: NfeUpload; items: NfeItem[] }> {
+    return this.request(`/nfe/items/${uploadId}`);
+  }
+
+  async simulateRegime(data: {
+    annualRevenue: number;
+    annualPayroll: number;
+    annualExpenses: number;
+    sector: string;
+    currentRegime: string;
+    companyId?: string;
+  }): Promise<any> {
+    return this.request('/simulator/regime', {
       method: 'POST',
       body: JSON.stringify(data),
     });
   }
 
-  async updateRfqStatus(id: string, status: string): Promise<void> {
-    return this.request(`/rfqs/${id}/status`, {
-      method: 'PATCH',
-      body: JSON.stringify({ status }),
-    });
+  async getSimulationHistory(): Promise<RegimeSimulation[]> {
+    return this.request('/simulator/history');
   }
 
-  // Quotes
-  async getQuotesByRfq(rfqId: string): Promise<Quote[]> {
-    return this.request(`/quotes/rfq/${rfqId}`);
-  }
-
-  async createQuote(data: {
-    rfqId: string;
-    items: any[];
-    paymentTerms?: string;
-    freightCost?: number;
-  }): Promise<Quote> {
-    return this.request('/quotes', {
-      method: 'POST',
-      body: JSON.stringify(data),
-    });
-  }
-
-  async submitQuote(id: string): Promise<void> {
-    return this.request(`/quotes/${id}/submit`, { method: 'PATCH' });
-  }
-
-  // Purchase Orders
-  async getOrders(): Promise<PurchaseOrder[]> {
-    return this.request('/orders');
-  }
-
-  async getOrderDetail(id: string): Promise<PurchaseOrder> {
-    return this.request(`/orders/${id}`);
-  }
-
-  async getBuyerOrderDetail(id: string): Promise<{
-    order: PurchaseOrder;
-    buyerOrg: any;
-    supplierOrg: any;
-  }> {
-    return this.request(`/buyer/orders/${id}`);
-  }
-
-  async createOrder(data: {
-    supplierOrgId: string;
-    rfqId?: string;
-    quoteId?: string;
-    items: any[];
-    totalAmount: number;
-  }): Promise<PurchaseOrder> {
-    return this.request('/orders', {
-      method: 'POST',
-      body: JSON.stringify(data),
-    });
-  }
-
-  async updateOrderStatus(id: string, status: string): Promise<void> {
-    return this.request(`/orders/${id}/status`, {
-      method: 'PATCH',
-      body: JSON.stringify({ status }),
-    });
-  }
-
-  // Stock Movements
-  async getMovements(): Promise<any[]> {
-    return this.request<any[]>('/movements').catch(() => []);
-  }
-
-  async createMovement(data: { productId: string; type: 'in' | 'out'; quantity: number; reason: string }): Promise<any> {
-    return this.request('/movements', {
-      method: 'POST',
-      body: JSON.stringify(data),
-    });
-  }
-
-  // Analytics
-  async getAnalytics(): Promise<any> {
-    return this.request('/buyer/analytics');
-  }
-
-  // Organizations
-  async getSuppliers(): Promise<Org[]> {
-    return this.request('/suppliers');
-  }
-
-  // Referrals (for suppliers)
-  async getReferralProfile(): Promise<{
-    id: string;
-    code: string;
-    totalCredits: string;
-    isActive: string;
-    createdAt: string;
-  }> {
-    return this.request('/referral/profile');
-  }
-
-  async getReferralRegistrations(): Promise<Array<{
-    id: string;
-    buyerOrgId: string;
-    buyerOrgName: string;
-    buyerOrgCnpj: string;
-    bonusAmount: string;
-    createdAt: string;
-  }>> {
-    return this.request('/referral/registrations');
-  }
-
-  async getReferralCredits(): Promise<{
-    totalCredits: string;
-    bonusPerReferral: string;
-  }> {
-    return this.request('/referral/credits');
-  }
-
-  async validateReferralCode(code: string): Promise<{
-    valid: boolean;
-    supplierName?: string;
-  }> {
-    return this.request(`/referral/validate/${code}`);
-  }
-
-  // Quick RFQ - criar RFQ a partir de texto colado
-  async createQuickRfq(data: {
-    title?: string;
-    rawText: string;
-    dueDate?: string;
-    invitedSupplierOrgIds?: string[];
-  }): Promise<{
-    rfqId: string;
-    createdCount: number;
-    warnings: string[];
-    parsedItems: { name: string; quantity: number; unit: string }[];
-  }> {
-    return this.request('/rfqs/quick', {
-      method: 'POST',
-      body: JSON.stringify(data),
-    });
-  }
-
-  // Convidar fornecedores para RFQ existente
-  async inviteSuppliersToRfq(rfqId: string, supplierOrgIds: string[]): Promise<{
-    message: string;
-    invitedCount: number;
-    skippedCount: number;
-  }> {
-    return this.request(`/rfqs/${rfqId}/invite`, {
-      method: 'POST',
-      body: JSON.stringify({ supplierOrgIds }),
-    });
-  }
-
-  // Análise comparativa de cotações
-  async getRfqAnalysis(rfqId: string): Promise<{
-    rfqId: string;
-    items: any[];
-    suggestedOrders: any[];
-    summary: {
-      suppliersResponded: number;
-      itemsQuotedPercent: number;
-      grandTotalBest: string;
-    };
-  }> {
-    return this.request(`/rfqs/${rfqId}/analysis`);
-  }
-
-  // Gerar pedidos a partir da análise
-  async generateOrdersFromRfq(rfqId: string): Promise<{
-    message: string;
-    orders: { orderId: string; supplierOrgId: string; totalAmount: string; itemsCount: number }[];
-  }> {
-    return this.request(`/rfqs/${rfqId}/generate-orders`, {
-      method: 'POST',
-    });
-  }
-
-  // Enviar pedido (marcar como enviado)
-  async sendOrder(orderId: string): Promise<{
-    message: string;
-    orderId: string;
-    supplierName: string;
-    copyText: string;
-  }> {
-    return this.request(`/orders/${orderId}/send`, {
-      method: 'POST',
-    });
-  }
-
-  // Supplier RFQs
-  async getSupplierRfqs(): Promise<any[]> {
-    return this.request('/supplier/rfqs');
-  }
-
-  // Supplier Quote Submit
-  async getSupplierRfqDetail(rfqId: string): Promise<any> {
-    return this.request(`/supplier/rfqs/${rfqId}`);
+  async getDashboard(): Promise<{ stats: DashboardStats; companies: Company[]; recentSimulations: RegimeSimulation[] }> {
+    return this.request('/dashboard');
   }
 }
 
