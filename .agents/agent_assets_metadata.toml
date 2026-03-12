@@ -6,3 +6,9 @@ id = "Lr0WkWn3B0KnuZ9V3Hxxh"
 uri = "file://.local/pesquisa-mercado-automacao-contabil.md"
 type = "text"
 title = "Pesquisa de Mercado Aprofundada: SaaS de Automação Contábil com IA"
+
+[[outputs]]
+id = "B72yh82nhMhhV5Osypy3Z"
+uri = "file://.local/pesquisa-completa-saas-tributario.md"
+type = "text"
+title = "Pesquisa Completa: SaaS de Inteligência Tributária com IA (FiscalAI)"
