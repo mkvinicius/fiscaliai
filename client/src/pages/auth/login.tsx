@@ -62,6 +62,9 @@ export default function Login() {
             <p className="text-sm text-muted-foreground">
               Não tem conta? <Link href="/auth/register" className="text-emerald-600 font-medium hover:underline" data-testid="link-register">Criar conta grátis</Link>
             </p>
+            <Link href="/auth/forgot-password" className="text-sm text-muted-foreground hover:text-foreground underline-offset-4 hover:underline" data-testid="link-forgot-password">
+              Esqueci minha senha
+            </Link>
           </CardFooter>
         </form>
       </Card>

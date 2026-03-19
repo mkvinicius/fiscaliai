@@ -3,8 +3,84 @@ import { api } from "@/lib/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Link } from "wouter";
-import { Building2, FileSearch, Calculator, TrendingUp, ArrowRight, AlertTriangle } from "lucide-react";
+import { Building2, FileSearch, Calculator, TrendingUp, ArrowRight, AlertTriangle, CheckCircle2, Circle, ChevronRight } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Badge } from "@/components/ui/badge";
+
+function OnboardingChecklist({ stats }: { stats: any }) {
+  const steps = [
+    {
+      id: "company",
+      label: "Cadastre sua primeira empresa",
+      done: (stats?.totalCompanies || 0) > 0,
+      href: "/app/empresas",
+      cta: "Cadastrar Empresa",
+    },
+    {
+      id: "upload",
+      label: "Faça upload de uma NF-e para auditoria",
+      done: (stats?.totalUploads || 0) > 0,
+      href: "/app/auditor",
+      cta: "Ir para Auditor",
+    },
+    {
+      id: "simulation",
+      label: "Rode sua primeira simulação de regime",
+      done: (stats?.totalSimulations || 0) > 0,
+      href: "/app/simulador",
+      cta: "Simular Regime",
+    },
+  ];
+
+  const allDone = steps.every((s) => s.done);
+  if (allDone) return null;
+
+  const doneCount = steps.filter((s) => s.done).length;
+
+  return (
+    <Card className="border-blue-200 dark:border-blue-800 bg-blue-50/50 dark:bg-blue-950/20" data-testid="card-onboarding">
+      <CardHeader className="pb-3">
+        <div className="flex items-center justify-between">
+          <CardTitle className="text-base flex items-center gap-2">
+            Primeiros Passos
+          </CardTitle>
+          <Badge variant="secondary" className="text-xs">{doneCount}/{steps.length} concluídos</Badge>
+        </div>
+        <div className="w-full bg-slate-200 dark:bg-slate-700 rounded-full h-1.5 mt-2">
+          <div
+            className="bg-emerald-500 h-1.5 rounded-full transition-all"
+            style={{ width: `${(doneCount / steps.length) * 100}%` }}
+          />
+        </div>
+      </CardHeader>
+      <CardContent>
+        <div className="space-y-3">
+          {steps.map((step) => (
+            <div key={step.id} className="flex items-center justify-between gap-3" data-testid={`onboarding-step-${step.id}`}>
+              <div className="flex items-center gap-3">
+                {step.done ? (
+                  <CheckCircle2 className="h-5 w-5 text-emerald-500 shrink-0" />
+                ) : (
+                  <Circle className="h-5 w-5 text-slate-300 dark:text-slate-600 shrink-0" />
+                )}
+                <span className={`text-sm ${step.done ? "line-through text-muted-foreground" : ""}`}>
+                  {step.label}
+                </span>
+              </div>
+              {!step.done && (
+                <Link href={step.href}>
+                  <Button size="sm" variant="outline" className="shrink-0 text-xs h-7 px-2" data-testid={`button-onboarding-${step.id}`}>
+                    {step.cta} <ChevronRight className="h-3 w-3 ml-1" />
+                  </Button>
+                </Link>
+              )}
+            </div>
+          ))}
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
 
 export default function Dashboard() {
   const { data, isLoading } = useQuery({
@@ -32,6 +108,8 @@ export default function Dashboard() {
         <h1 className="text-3xl font-bold tracking-tight" data-testid="text-dashboard-title">Dashboard</h1>
         <p className="text-muted-foreground mt-1">Visão geral da saúde fiscal das suas empresas</p>
       </div>
+
+      <OnboardingChecklist stats={stats} />
 
       {!hasCompanies ? (
         <Card className="border-dashed">

@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
-import { TrendingUp, Loader2, Brain, AlertTriangle, Building2, FileText, Info } from "lucide-react";
+import { TrendingUp, Loader2, Brain, AlertTriangle, Building2, FileText, Info, Printer } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 
@@ -83,6 +83,19 @@ export default function Creditos() {
           </div>
           <p className="text-muted-foreground mt-1">Estime o potencial de créditos tributários com base nas suas NF-es</p>
         </div>
+        {result?.uploadId && (
+          <a
+            href={`/api/reports/credits/${result.uploadId}?regime=${result.currentRegime}&clientProfile=${result.clientProfile}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            data-testid="button-print-credits"
+          >
+            <Button variant="outline" size="sm" className="gap-2">
+              <Printer className="h-4 w-4" />
+              Gerar PDF
+            </Button>
+          </a>
+        )}
       </div>
 
       <Alert className="border-amber-200 bg-amber-50 dark:bg-amber-950/20 dark:border-amber-800">

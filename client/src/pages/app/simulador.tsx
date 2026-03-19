@@ -41,6 +41,7 @@ export default function Simulador() {
     sector: "services",
     currentRegime: "simples",
     clientProfile: "mixed",
+    cnae: "",
   });
 
   const { data: companies } = useQuery({
@@ -56,6 +57,7 @@ export default function Simulador() {
       sector: form.sector,
       currentRegime: form.currentRegime,
       clientProfile: form.clientProfile,
+      cnae: form.cnae || undefined,
     }),
     onSuccess: (data) => {
       setResult(data.result);
@@ -84,13 +86,15 @@ export default function Simulador() {
   const loadFromCompany = (companyId: string) => {
     const company = companies?.find((c) => c.id === companyId);
     if (company) {
-      setForm({
+      setForm(prev => ({
+        ...prev,
         annualRevenue: company.monthlyRevenue ? (parseFloat(company.monthlyRevenue) * 12).toString() : "",
         annualPayroll: company.monthlyPayroll ? (parseFloat(company.monthlyPayroll) * 12).toString() : "",
         annualExpenses: company.monthlyExpenses ? (parseFloat(company.monthlyExpenses) * 12).toString() : "",
         sector: company.sector || "services",
         currentRegime: company.regime || "simples",
-      });
+        cnae: (company as any).cnae || "",
+      }));
     }
   };
 
@@ -181,6 +185,20 @@ export default function Simulador() {
                   </SelectContent>
                 </Select>
               </div>
+              <div className="space-y-2">
+                <Label htmlFor="cnae" className="flex items-center gap-1">
+                  CNAE Principal
+                  <span className="text-xs text-muted-foreground font-normal">(opcional — determina setor automaticamente)</span>
+                </Label>
+                <Input
+                  id="cnae"
+                  placeholder="Ex: 4711-3/02"
+                  value={form.cnae}
+                  onChange={(e) => setForm({ ...form, cnae: e.target.value })}
+                  className="font-mono"
+                  data-testid="input-cnae"
+                />
+              </div>
               <Button type="submit" className="w-full bg-purple-600 hover:bg-purple-700" disabled={simulateMutation.isPending} data-testid="button-simulate">
                 {simulateMutation.isPending ? (
                   <>
@@ -215,6 +233,17 @@ export default function Simulador() {
                   <div className="space-y-2">
                     <div className="flex justify-between"><span className="text-muted-foreground">Imposto Total Estimado</span><span className="font-bold text-lg">{formatCurrency(result.simplesTotal)}</span></div>
                     <div className="flex justify-between"><span className="text-muted-foreground">Alíquota Efetiva</span><span>{parseFloat(result.simplesRate).toFixed(2)}%</span></div>
+                    {result.details?.fatorRUsed && (
+                      <div className="flex justify-between text-sm pt-1 border-t">
+                        <span className="text-muted-foreground flex items-center gap-1">
+                          Fator R
+                          <span className="text-xs text-blue-500">(Folha/Receita)</span>
+                        </span>
+                        <span className={`font-medium ${parseFloat(result.details.fatorR) >= 28 ? "text-emerald-600" : "text-amber-600"}`}>
+                          {result.details.fatorR}% {parseFloat(result.details.fatorR) >= 28 ? "→ Anexo III" : "→ Anexo V"}
+                        </span>
+                      </div>
+                    )}
                   </div>
                 ) : (
                   <p className="text-muted-foreground">Inelegível (faturamento acima de R$ 4,8M)</p>

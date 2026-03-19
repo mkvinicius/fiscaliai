@@ -75,12 +75,39 @@ function calcSimplesByTable(rbt12: number, table: SimplesTable[]): { total: numb
   return { total: rbt12 * effectiveRate, effectiveRate: effectiveRate * 100 };
 }
 
-function getSimplesBySector(sector: string): { table: SimplesTable[]; anexo: string } {
+function getSimplesBySector(sector: string, fatorR?: number): { table: SimplesTable[]; anexo: string; fatorR?: number } {
   if (sector === "commerce") return { table: SIMPLES_ANEXO_I, anexo: "Anexo I - Comércio" };
   if (sector === "industry") return { table: SIMPLES_ANEXO_II, anexo: "Anexo II - Indústria" };
   if (sector === "transport") return { table: SIMPLES_ANEXO_III, anexo: "Anexo III - Serviços/Transporte" };
-  if (sector === "services_liberal") return { table: SIMPLES_ANEXO_V, anexo: "Anexo V - Serviços (profissões regulamentadas)" };
+  if (sector === "services_liberal") return { table: SIMPLES_ANEXO_V, anexo: "Anexo V - Serviços (profissões regulamentadas)", fatorR };
+  if (sector === "services" && fatorR !== undefined) {
+    if (fatorR >= 0.28) return { table: SIMPLES_ANEXO_III, anexo: "Anexo III - Serviços (Fator R ≥ 28%)", fatorR };
+    return { table: SIMPLES_ANEXO_V, anexo: "Anexo V - Serviços (Fator R < 28%)", fatorR };
+  }
   return { table: SIMPLES_ANEXO_III, anexo: "Anexo III - Serviços" };
+}
+
+function cnaeToSector(cnae: string): string | null {
+  if (!cnae) return null;
+  const digits = cnae.replace(/\D/g, "");
+  const div = parseInt(digits.substring(0, 2), 10);
+  if (div >= 1 && div <= 3) return "industry";
+  if (div >= 5 && div <= 9) return "industry";
+  if (div >= 10 && div <= 33) return "industry";
+  if (div >= 35 && div <= 39) return "services";
+  if (div >= 41 && div <= 43) return "services";
+  if (div >= 45 && div <= 47) return "commerce";
+  if (div >= 49 && div <= 53) return "transport";
+  if (div >= 55 && div <= 56) return "commerce";
+  if (div >= 58 && div <= 63) return "services_liberal";
+  if (div >= 64 && div <= 68) return "services_liberal";
+  if (div >= 69 && div <= 75) return "services_liberal";
+  if (div >= 77 && div <= 82) return "services";
+  if (div >= 84 && div <= 84) return "services";
+  if (div >= 85 && div <= 88) return "services";
+  if (div >= 90 && div <= 93) return "services";
+  if (div >= 94 && div <= 96) return "services";
+  return "services";
 }
 
 function simulateRegime(data: {
@@ -90,12 +117,21 @@ function simulateRegime(data: {
   sector: string;
   currentRegime: string;
   clientProfile: string;
+  cnae?: string;
 }) {
-  const { annualRevenue, annualPayroll, annualExpenses, sector } = data;
+  const { annualRevenue, annualPayroll, annualExpenses } = data;
+  let sector = data.sector;
+
+  if (data.cnae) {
+    const cnaeMapping = cnaeToSector(data.cnae);
+    if (cnaeMapping) sector = cnaeMapping;
+  }
+
   const profit = annualRevenue - annualExpenses;
   const profitMargin = profit / annualRevenue;
+  const fatorR = annualRevenue > 0 ? annualPayroll / annualRevenue : 0;
 
-  const { table: simplesTable, anexo: simplesAnexo } = getSimplesBySector(sector);
+  const { table: simplesTable, anexo: simplesAnexo, fatorR: computedFatorR } = getSimplesBySector(sector, fatorR);
   const simplesCalc = calcSimplesByTable(annualRevenue, simplesTable);
   const simplesTotal = simplesCalc ? simplesCalc.total : -1;
   const simplesRate = simplesCalc ? simplesCalc.effectiveRate : -1;
@@ -148,6 +184,8 @@ function simulateRegime(data: {
       simplesEligible: annualRevenue <= 4800000,
       clientProfile: data.clientProfile,
       simplesAnexo,
+      fatorR: (fatorR * 100).toFixed(1),
+      fatorRUsed: sector === "services",
     },
   };
 }
@@ -206,6 +244,53 @@ export async function registerRoutes(
   app.get("/api/auth/me", requireAuth, async (req, res) => {
     const { password: _, ...userResponse } = req.user!;
     res.json({ user: userResponse });
+  });
+
+  app.post("/api/auth/forgot-password", async (req, res) => {
+    try {
+      const { email } = req.body;
+      if (!email) return res.status(400).json({ message: "Email obrigatório" });
+
+      const user = await storage.getUserByEmail(email);
+      if (!user) {
+        return res.json({ message: "Se este email estiver cadastrado, você receberá o link de redefinição." });
+      }
+
+      const token = require("crypto").randomBytes(32).toString("hex");
+      const expiry = new Date(Date.now() + 60 * 60 * 1000);
+      await storage.setResetToken(user.id, token, expiry);
+
+      const resetUrl = `${req.protocol}://${req.get("host")}/auth/reset-password?token=${token}`;
+      res.json({ message: "Link de redefinição gerado.", resetUrl, devNote: "Em produção este link seria enviado por email." });
+    } catch (error) {
+      console.error("Forgot password error:", error);
+      res.status(500).json({ message: "Erro ao processar solicitação" });
+    }
+  });
+
+  app.post("/api/auth/reset-password", async (req, res) => {
+    try {
+      const { token, password } = req.body;
+      if (!token || !password) return res.status(400).json({ message: "Token e nova senha são obrigatórios" });
+      if (password.length < 6) return res.status(400).json({ message: "A senha deve ter pelo menos 6 caracteres" });
+
+      const user = await storage.getUserByResetToken(token);
+      if (!user) return res.status(400).json({ message: "Token inválido ou expirado" });
+
+      if (user.resetTokenExpiry && new Date() > user.resetTokenExpiry) {
+        await storage.clearResetToken(user.id);
+        return res.status(400).json({ message: "Token expirado. Solicite um novo link." });
+      }
+
+      const hashedPassword = await hashPassword(password);
+      await storage.updateUser(user.id, { password: hashedPassword });
+      await storage.clearResetToken(user.id);
+
+      res.json({ message: "Senha redefinida com sucesso! Faça login com sua nova senha." });
+    } catch (error) {
+      console.error("Reset password error:", error);
+      res.status(500).json({ message: "Erro ao redefinir senha" });
+    }
   });
 
   app.get("/api/companies", requireAuth, async (req, res) => {
@@ -485,7 +570,7 @@ export async function registerRoutes(
 
   app.post("/api/simulator/regime", requireAuth, async (req, res) => {
     try {
-      const { annualRevenue, annualPayroll, annualExpenses, sector, currentRegime, clientProfile, companyId, withAI } = req.body;
+      const { annualRevenue, annualPayroll, annualExpenses, sector, currentRegime, clientProfile, companyId, withAI, cnae } = req.body;
 
       if (!annualRevenue || !annualPayroll || !annualExpenses || !currentRegime) {
         return res.status(400).json({ message: "Dados financeiros obrigatórios" });
@@ -498,6 +583,7 @@ export async function registerRoutes(
         sector: sector || "services",
         currentRegime,
         clientProfile: clientProfile || "mixed",
+        cnae: cnae || undefined,
       });
 
       let aiAnalysis: string | null = null;
@@ -607,6 +693,7 @@ export async function registerRoutes(
       }
 
       res.json({
+        uploadId,
         companyName: company.name,
         uploadFileName: upload.fileName,
         currentRegime,
@@ -845,6 +932,150 @@ ${items.map(item => `<tr>
       res.send(html);
     } catch (error) {
       console.error("Report error:", error);
+      res.status(500).json({ message: "Erro ao gerar relatório" });
+    }
+  });
+
+  app.get("/api/reports/credits/:uploadId", requireAuth, async (req, res) => {
+    try {
+      const upload = await storage.getNfeUpload(req.params.uploadId);
+      if (!upload) return res.status(404).json({ message: "Upload não encontrado" });
+
+      const company = await storage.getCompany(upload.companyId);
+      if (!company || company.userId !== req.user!.id) {
+        return res.status(403).json({ message: "Acesso negado" });
+      }
+
+      const items = await storage.getNfeItemsByUpload(req.params.uploadId);
+      const totalValue = items.reduce((sum, item) => sum + parseFloat(item.totalValue || "0"), 0);
+      const regime = (req.query.regime as string) || "simples";
+      const clientProfile = (req.query.clientProfile as string) || "mixed";
+
+      let estimatedPisCofinsCredit = 0;
+      let estimatedIcmsCredit = 0;
+      let regimeLabel = "Simples Nacional";
+
+      if (regime === "real") {
+        estimatedPisCofinsCredit = totalValue * 0.0925 * 0.7;
+        estimatedIcmsCredit = totalValue * 0.12 * 0.5;
+        regimeLabel = "Lucro Real";
+      } else if (regime === "presumido") {
+        estimatedPisCofinsCredit = totalValue * (0.0925 - 0.0365) * 0.7;
+        estimatedIcmsCredit = totalValue * 0.12 * 0.3;
+        regimeLabel = "Lucro Presumido";
+      } else {
+        estimatedPisCofinsCredit = totalValue * 0.0925 * 0.5;
+        estimatedIcmsCredit = totalValue * 0.12 * 0.2;
+      }
+
+      const totalEstimatedCredit = estimatedPisCofinsCredit + estimatedIcmsCredit;
+
+      const formatBRL = (v: number) => v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      const date = new Date(upload.createdAt).toLocaleDateString("pt-BR");
+
+      const html = `<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<title>Relatório de Recuperação de Créditos - FiscalAI</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; color: #1a1a2e; line-height: 1.6; padding: 40px; max-width: 900px; margin: 0 auto; }
+  .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 3px solid #d97706; padding-bottom: 20px; margin-bottom: 30px; }
+  .logo { font-size: 28px; font-weight: 800; }
+  .logo span { color: #d97706; }
+  .meta { text-align: right; color: #666; font-size: 13px; }
+  .summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 30px; }
+  .stat { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px; text-align: center; }
+  .stat .value { font-size: 24px; font-weight: 700; }
+  .stat .label { font-size: 12px; color: #666; margin-top: 4px; }
+  .stat.amber .value { color: #d97706; }
+  .stat.blue .value { color: #2563eb; }
+  .stat.green .value { color: #059669; }
+  h2 { font-size: 18px; margin: 24px 0 12px; padding-bottom: 8px; border-bottom: 1px solid #e2e8f0; }
+  .info-box { background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; padding: 16px; margin-bottom: 20px; font-size: 13px; color: #92400e; }
+  .disclaimer { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px; margin-top: 24px; font-size: 12px; color: #64748b; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; margin-bottom: 24px; }
+  th { background: #f1f5f9; padding: 10px 12px; text-align: left; font-weight: 600; border-bottom: 2px solid #e2e8f0; }
+  td { padding: 10px 12px; border-bottom: 1px solid #f1f5f9; }
+  .footer { margin-top: 40px; padding-top: 20px; border-top: 1px solid #e2e8f0; text-align: center; color: #999; font-size: 12px; }
+  @media print { body { padding: 20px; } }
+</style>
+</head>
+<body>
+<div class="header">
+  <div class="logo">Fiscal<span>AI</span></div>
+  <div class="meta">
+    <div><strong>Relatório de Recuperação de Créditos</strong></div>
+    <div>Empresa: ${company.name}</div>
+    <div>CNPJ: ${company.cnpj}</div>
+    <div>Regime: ${regimeLabel}</div>
+    <div>Data: ${date}</div>
+  </div>
+</div>
+
+<div class="summary">
+  <div class="stat amber">
+    <div class="value">R$ ${formatBRL(estimatedPisCofinsCredit)}</div>
+    <div class="label">Crédito PIS/COFINS estimado</div>
+  </div>
+  <div class="stat blue">
+    <div class="value">R$ ${formatBRL(estimatedIcmsCredit)}</div>
+    <div class="label">Crédito ICMS estimado</div>
+  </div>
+  <div class="stat green">
+    <div class="value">R$ ${formatBRL(totalEstimatedCredit)}</div>
+    <div class="label">Total de créditos estimados</div>
+  </div>
+</div>
+
+<div class="info-box">
+  ⚠️ Os valores são <strong>estimativas indicativas</strong> calculadas com base nos dados das NF-es importadas. A recuperação efetiva de créditos tributários depende de levantamento detalhado com os documentos fiscais originais e análise do seu contador.
+</div>
+
+<h2>Metodologia de Cálculo</h2>
+<table>
+  <thead><tr><th>Crédito</th><th>Base de Cálculo</th><th>Taxa Aplicada</th><th>Estimativa</th></tr></thead>
+  <tbody>
+    <tr>
+      <td>PIS/COFINS</td>
+      <td>R$ ${formatBRL(totalValue)} (compras totais)</td>
+      <td>${regime === "real" ? "9,25% × 70%" : regime === "presumido" ? "5,60% × 70%" : "9,25% × 50%"}</td>
+      <td><strong>R$ ${formatBRL(estimatedPisCofinsCredit)}</strong></td>
+    </tr>
+    <tr>
+      <td>ICMS</td>
+      <td>R$ ${formatBRL(totalValue)} (compras totais)</td>
+      <td>${regime === "real" ? "12% × 50%" : regime === "presumido" ? "12% × 30%" : "12% × 20%"}</td>
+      <td><strong>R$ ${formatBRL(estimatedIcmsCredit)}</strong></td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>Detalhes do Arquivo (${items.length} itens)</h2>
+<table>
+  <thead><tr><th>Produto</th><th>NCM</th><th>Valor Total</th></tr></thead>
+  <tbody>
+    ${items.slice(0, 30).map(item => `<tr>
+      <td>${item.productName}</td>
+      <td style="font-family:monospace">${item.ncmCurrent || "-"}</td>
+      <td>R$ ${formatBRL(parseFloat(item.totalValue || "0"))}</td>
+    </tr>`).join("")}
+    ${items.length > 30 ? `<tr><td colspan="3" style="text-align:center;color:#999">... e mais ${items.length - 30} itens</td></tr>` : ""}
+  </tbody>
+</table>
+
+<div class="footer">
+  <p>Relatório gerado automaticamente por FiscalAI — ${new Date().toLocaleDateString("pt-BR")}</p>
+  <p>Este relatório tem caráter informativo. Consulte seu contador para validação.</p>
+</div>
+</body>
+</html>`;
+
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      res.send(html);
+    } catch (error) {
+      console.error("Credits report error:", error);
       res.status(500).json({ message: "Erro ao gerar relatório" });
     }
   });

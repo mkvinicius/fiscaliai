@@ -18,6 +18,8 @@ const queryClient = new QueryClient({
 import Landing from "@/pages/landing";
 import Login from "@/pages/auth/login";
 import Register from "@/pages/auth/register";
+import ForgotPassword from "@/pages/auth/forgot-password";
+import ResetPassword from "@/pages/auth/reset-password";
 import NotFound from "@/pages/not-found";
 import Dashboard from "@/pages/app/dashboard";
 import Auditor from "@/pages/app/auditor";
@@ -31,6 +33,8 @@ function AppRoutes() {
       <Route path="/" component={Landing} />
       <Route path="/auth/login" component={Login} />
       <Route path="/auth/register" component={Register} />
+      <Route path="/auth/forgot-password" component={ForgotPassword} />
+      <Route path="/auth/reset-password" component={ResetPassword} />
 
       <Route path="/app/:rest*">
         <AppLayout>

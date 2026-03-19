@@ -44,6 +44,9 @@ export interface IStorage {
   }>;
 
   getUserByStripeCustomerId(customerId: string): Promise<User | undefined>;
+  getUserByResetToken(token: string): Promise<User | undefined>;
+  setResetToken(userId: string, token: string, expiry: Date): Promise<void>;
+  clearResetToken(userId: string): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -178,6 +181,19 @@ export class DatabaseStorage implements IStorage {
   async getUserByStripeCustomerId(customerId: string): Promise<User | undefined> {
     const [user] = await db.select().from(users).where(eq(users.stripeCustomerId, customerId));
     return user || undefined;
+  }
+
+  async getUserByResetToken(token: string): Promise<User | undefined> {
+    const [user] = await db.select().from(users).where(eq(users.resetToken, token));
+    return user || undefined;
+  }
+
+  async setResetToken(userId: string, token: string, expiry: Date): Promise<void> {
+    await db.update(users).set({ resetToken: token, resetTokenExpiry: expiry }).where(eq(users.id, userId));
+  }
+
+  async clearResetToken(userId: string): Promise<void> {
+    await db.update(users).set({ resetToken: null, resetTokenExpiry: null }).where(eq(users.id, userId));
   }
 }
 

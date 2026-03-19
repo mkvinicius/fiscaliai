@@ -20,11 +20,13 @@ Preferred communication style: Simple, everyday language (Portuguese/Brazilian).
 
 ### Frontend Page Structure
 - `/` - Landing page (value prop, features, pricing with Stripe checkout, CTA)
-- `/auth/login` - Login page
+- `/auth/login` - Login page (with "Esqueci minha senha" link)
 - `/auth/register` - Registration page
+- `/auth/forgot-password` - Request password reset link (dev: shows link inline)
+- `/auth/reset-password` - Set new password via token
 - `/app/dashboard` - Main dashboard with stats overview + recent simulations
 - `/app/auditor` - NCM Auditor (upload XML/CSV/Excel, AI-powered analysis, PDF reports)
-- `/app/simulador` - Tax Regime Simulator (Simples vs Presumido vs Real + AI analysis with markdown rendering)
+- `/app/simulador` - Tax Regime Simulator (Simples vs Presumido vs Real + Fator R + CNAE auto-detection + AI analysis with markdown rendering)
 - `/app/empresas` - Company management (CRUD)
 
 ### Backend Architecture
@@ -84,7 +86,9 @@ Preferred communication style: Simple, everyday language (Portuguese/Brazilian).
 - HTML report generation for audit results (printable/PDF)
 
 #### 2. Tax Regime Simulator (AI-Enhanced)
-- Input: annual revenue, payroll, expenses, sector, current regime, client profile (B2B/B2C/mixed)
+- Input: annual revenue, payroll, expenses, sector, current regime, client profile (B2B/B2C/mixed), CNAE (optional)
+- CNAE auto-detects sector: maps 2-digit CNAE division to sector (commerce/industry/services/transport/services_liberal)
+- Fator R: for "services" sector, calculates payroll/revenue ratio; ≥28% → Anexo III (lower rates), <28% → Anexo V
 - Calculates: Simples Nacional, Lucro Presumido, Lucro Real (deterministic)
 - AI generates executive analysis with risks, recommendations, and next steps
 - Markdown-aware rendering of AI analysis (headings, numbered lists, bold text)
@@ -92,11 +96,12 @@ Preferred communication style: Simple, everyday language (Portuguese/Brazilian).
   - Anexo I: Comércio | Anexo II: Indústria | Anexo III: Serviços/Transporte | Anexo V: Serviços liberais
 - Presumido: sector-based presumption rates + IRPJ + CSLL + PIS/COFINS
 - Real: actual profit-based + PIS/COFINS credits (9.25% non-cumulative)
-- Outputs: best regime recommendation + potential annual savings + AI parecer
+- Outputs: best regime recommendation + potential annual savings + AI parecer + Fator R display
 - AI analysis includes B2B/B2C reform (IBS/CBS EC 132/2023) impact context
 
 #### 3. Dashboard
 - Total companies, uploads, issues found, potential savings
+- Onboarding checklist for new users (create company → upload NF-e → run simulation), disappears when all done
 - Quick access to auditor and simulator
 - Recent simulation history with formatted regime labels and dates
 
@@ -111,6 +116,8 @@ Preferred communication style: Simple, everyday language (Portuguese/Brazilian).
 - `POST /api/auth/login` - Login
 - `POST /api/auth/logout` - Logout
 - `GET /api/auth/me` - Current user session
+- `POST /api/auth/forgot-password` - Generate password reset token (returns link in dev)
+- `POST /api/auth/reset-password` - Reset password with token
 - `GET /api/companies` - List user's companies
 - `POST /api/companies` - Create company
 - `PATCH /api/companies/:id` - Update company
@@ -126,6 +133,7 @@ Preferred communication style: Simple, everyday language (Portuguese/Brazilian).
 - `GET /api/stripe/status` - Get current subscription status
 - `POST /api/stripe/webhook` - Stripe webhook handler (raw body)
 - `GET /api/reports/audit/:uploadId` - HTML audit report (printable)
+- `GET /api/reports/credits/:uploadId?regime=&clientProfile=` - HTML credits report (printable)
 
 ## External Dependencies
 
