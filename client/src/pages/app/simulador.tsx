@@ -7,14 +7,22 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
-import { Calculator, TrendingUp, Loader2, CheckCircle2, Brain } from "lucide-react";
+import { Calculator, TrendingUp, Loader2, CheckCircle2, Brain, AlertTriangle } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 
 const SECTORS = [
   { value: "commerce", label: "Comércio" },
   { value: "industry", label: "Indústria" },
-  { value: "services", label: "Serviços" },
+  { value: "services", label: "Serviços (geral)" },
+  { value: "services_liberal", label: "Serviços (profissões regulamentadas)" },
   { value: "transport", label: "Transporte" },
+];
+
+const CLIENT_PROFILES = [
+  { value: "b2b", label: "B2B — Vendo principalmente para empresas" },
+  { value: "b2c", label: "B2C — Vendo principalmente para consumidor final" },
+  { value: "mixed", label: "Misto — B2B e B2C" },
 ];
 
 const REGIMES = [
@@ -32,6 +40,7 @@ export default function Simulador() {
     annualExpenses: "",
     sector: "services",
     currentRegime: "simples",
+    clientProfile: "mixed",
   });
 
   const { data: companies } = useQuery({
@@ -46,6 +55,7 @@ export default function Simulador() {
       annualExpenses: parseFloat(form.annualExpenses),
       sector: form.sector,
       currentRegime: form.currentRegime,
+      clientProfile: form.clientProfile,
     }),
     onSuccess: (data) => {
       setResult(data.result);
@@ -157,6 +167,20 @@ export default function Simulador() {
                   </Select>
                 </div>
               </div>
+              <div className="space-y-2">
+                <Label className="flex items-center gap-1">
+                  Perfil de Clientes
+                  <span className="text-xs text-muted-foreground font-normal">(impacta análise da Reforma Tributária)</span>
+                </Label>
+                <Select value={form.clientProfile} onValueChange={(v) => setForm({ ...form, clientProfile: v })}>
+                  <SelectTrigger data-testid="select-client-profile"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {CLIENT_PROFILES.map((p) => (
+                      <SelectItem key={p.value} value={p.value}>{p.label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
               <Button type="submit" className="w-full bg-purple-600 hover:bg-purple-700" disabled={simulateMutation.isPending} data-testid="button-simulate">
                 {simulateMutation.isPending ? (
                   <>
@@ -179,18 +203,21 @@ export default function Simulador() {
             <Card className={`border-2 ${result.bestRegime === "simples" ? "border-emerald-500" : ""}`}>
               <CardHeader className="pb-3">
                 <div className="flex items-center justify-between">
-                  <CardTitle className="text-lg">Simples Nacional</CardTitle>
+                  <div>
+                    <CardTitle className="text-lg">Simples Nacional</CardTitle>
+                    {result.simplesAnexo && <p className="text-xs text-muted-foreground mt-0.5">{result.simplesAnexo}</p>}
+                  </div>
                   {result.bestRegime === "simples" && <Badge className="bg-emerald-600">Recomendado</Badge>}
                 </div>
               </CardHeader>
               <CardContent>
                 {result.simplesTotal ? (
                   <div className="space-y-2">
-                    <div className="flex justify-between"><span className="text-muted-foreground">Imposto Total</span><span className="font-bold text-lg">{formatCurrency(result.simplesTotal)}</span></div>
-                    <div className="flex justify-between"><span className="text-muted-foreground">Alíquota Efetiva</span><span>{result.simplesRate}%</span></div>
+                    <div className="flex justify-between"><span className="text-muted-foreground">Imposto Total Estimado</span><span className="font-bold text-lg">{formatCurrency(result.simplesTotal)}</span></div>
+                    <div className="flex justify-between"><span className="text-muted-foreground">Alíquota Efetiva</span><span>{parseFloat(result.simplesRate).toFixed(2)}%</span></div>
                   </div>
                 ) : (
-                  <p className="text-muted-foreground">Inelegível (faturamento acima de R$ 4.8M)</p>
+                  <p className="text-muted-foreground">Inelegível (faturamento acima de R$ 4,8M)</p>
                 )}
               </CardContent>
             </Card>

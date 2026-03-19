@@ -1,14 +1,16 @@
 import { Link, useLocation } from "wouter";
 import { useApp } from "@/lib/store";
 import { Button } from "@/components/ui/button";
-import { LayoutDashboard, FileSearch, Calculator, Building2, LogOut, Menu, X } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { LayoutDashboard, FileSearch, Calculator, Building2, TrendingUp, LogOut, Menu, X } from "lucide-react";
 import { useState } from "react";
 
 const NAV_ITEMS = [
-  { href: "/app/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/app/auditor", label: "Auditor NCM", icon: FileSearch },
-  { href: "/app/simulador", label: "Simulador", icon: Calculator },
-  { href: "/app/empresas", label: "Empresas", icon: Building2 },
+  { href: "/app/dashboard", label: "Dashboard", icon: LayoutDashboard, badge: null },
+  { href: "/app/auditor", label: "Auditor NCM", icon: FileSearch, badge: null },
+  { href: "/app/simulador", label: "Simulador", icon: Calculator, badge: null },
+  { href: "/app/creditos", label: "Créditos", icon: TrendingUp, badge: "Beta" },
+  { href: "/app/empresas", label: "Empresas", icon: Building2, badge: null },
 ];
 
 export function AppLayout({ children }: { children: React.ReactNode }) {
@@ -47,7 +49,8 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
               <Link key={item.href} href={item.href}>
                 <div className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium cursor-pointer transition-colors ${isActive ? "bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400" : "text-muted-foreground hover:bg-muted hover:text-foreground"}`} data-testid={`nav-${item.label.toLowerCase().replace(/\s/g, "-")}`}>
                   <item.icon className="h-5 w-5" />
-                  {item.label}
+                  <span className="flex-1">{item.label}</span>
+                  {item.badge && <Badge variant="secondary" className="text-xs py-0 px-1.5">{item.badge}</Badge>}
                 </div>
               </Link>
             );

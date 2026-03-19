@@ -1,7 +1,8 @@
 import { Link, useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { ArrowRight, CheckCircle2, Shield, Zap, FileSearch, Calculator, TrendingUp, Upload, BarChart3, FileText } from "lucide-react";
+import { ArrowRight, CheckCircle2, Shield, Zap, FileSearch, Calculator, TrendingUp, Upload, BarChart3, FileText, AlertTriangle, Clock } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { api } from "@/lib/api";
 import { useState } from "react";
 
@@ -32,7 +33,7 @@ const PLANS = [
     period: "/mês",
     stripePlan: "pro",
     description: "Para escritórios contábeis",
-    features: ["15 empresas", "NF-e ilimitadas", "Auditor NCM + CFOP + CEST", "Simulador com cenários", "Relatórios personalizados", "API de integração", "Suporte prioritário"],
+    features: ["15 empresas", "NF-e ilimitadas", "Auditor NCM + CFOP + CEST", "Simulador com cenários B2B/B2C", "Relatórios personalizados", "Recuperador de Créditos (em breve)", "Suporte prioritário"],
     cta: "Assinar Pro",
     highlight: true,
   },
@@ -42,7 +43,7 @@ const PLANS = [
     period: "/mês",
     stripePlan: "business",
     description: "Para grandes operações",
-    features: ["Empresas ilimitadas", "NF-e ilimitadas", "Todos os módulos", "Recuperação de créditos", "Consultoria tributária IA", "Onboarding dedicado", "SLA garantido"],
+    features: ["Empresas ilimitadas", "NF-e ilimitadas", "Todos os módulos", "Recuperador de Créditos IBS/CBS", "Consultoria tributária IA", "Onboarding dedicado", "SLA garantido"],
     cta: "Assinar Business",
     highlight: false,
   },
@@ -81,6 +82,7 @@ export default function Landing() {
             </div>
           </Link>
           <div className="hidden md:flex items-center gap-8">
+            <a href="#reforma" className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors">Reforma 2026</a>
             <a href="#features" className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors">Recursos</a>
             <a href="#how-it-works" className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors">Como Funciona</a>
             <a href="#pricing" className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors">Planos</a>
@@ -100,15 +102,15 @@ export default function Landing() {
 
       <section className="py-24 px-6">
         <div className="max-w-5xl mx-auto text-center">
-          <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400 text-sm font-medium mb-8">
-            <Zap className="h-4 w-4" />
-            Reforma Tributária 2026 — Sua empresa está preparada?
+          <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-400 text-sm font-medium mb-8 border border-amber-200 dark:border-amber-800">
+            <AlertTriangle className="h-4 w-4" />
+            Reforma Tributária (EC 132/2023) — IBS e CBS entram em vigor em 2026
           </div>
           <h1 className="text-5xl md:text-7xl font-extrabold tracking-tight mb-6 leading-tight">
-            Descubra em <span className="text-emerald-600">5 minutos</span> se você paga imposto a mais
+            Descubra em <span className="text-emerald-600">minutos</span> se você está no regime certo
           </h1>
           <p className="text-xl text-muted-foreground max-w-3xl mx-auto mb-10">
-            FiscalAI audita suas notas fiscais com inteligência artificial, identifica classificações incorretas de NCM e simula o melhor regime tributário. Empresas brasileiras perdem em média <strong>R$ 47 mil/ano</strong> com erros fiscais.
+            FiscalAI analisa suas notas fiscais com IA, compara os três regimes tributários e identifica oportunidades de revisão. Um diagnóstico inteligente para embasar a conversa com seu contador.
           </p>
           <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
             <Link href="/auth/register">
@@ -122,23 +124,52 @@ export default function Landing() {
               </Button>
             </a>
           </div>
-          <p className="text-sm text-muted-foreground mt-4">Sem cartão de crédito. Resultado em minutos.</p>
+          <p className="text-sm text-muted-foreground mt-4">Sem cartão de crédito. Os resultados são estimativas — sempre valide com um contador.</p>
         </div>
       </section>
 
-      <section className="py-8 border-y bg-muted/30">
-        <div className="max-w-5xl mx-auto px-6 flex flex-wrap items-center justify-center gap-8 text-muted-foreground">
-          <div className="flex items-center gap-2"><CheckCircle2 className="h-5 w-5 text-emerald-600" /> <span className="font-semibold text-foreground">2.400+</span> empresas atendidas</div>
-          <div className="flex items-center gap-2"><CheckCircle2 className="h-5 w-5 text-emerald-600" /> <span className="font-semibold text-foreground">R$ 12M+</span> em economia identificada</div>
-          <div className="flex items-center gap-2"><CheckCircle2 className="h-5 w-5 text-emerald-600" /> <span className="font-semibold text-foreground">98%</span> de precisão na auditoria</div>
+      <section id="reforma" className="py-16 px-6 bg-amber-50 dark:bg-amber-950/10 border-y border-amber-200 dark:border-amber-900">
+        <div className="max-w-5xl mx-auto">
+          <div className="flex items-center gap-3 mb-6">
+            <div className="w-10 h-10 rounded-xl bg-amber-100 dark:bg-amber-950/50 flex items-center justify-center">
+              <AlertTriangle className="h-5 w-5 text-amber-600" />
+            </div>
+            <div>
+              <h2 className="text-2xl font-bold text-amber-900 dark:text-amber-300">O que muda com a Reforma Tributária</h2>
+              <p className="text-sm text-amber-700 dark:text-amber-500">EC 132/2023 — Impacto para mais de 20 milhões de empresas</p>
+            </div>
+          </div>
+          <div className="grid md:grid-cols-3 gap-6">
+            <div className="bg-white dark:bg-amber-950/20 rounded-xl p-5 border border-amber-200 dark:border-amber-800">
+              <div className="flex items-center gap-2 mb-3">
+                <Clock className="h-4 w-4 text-amber-600" />
+                <span className="font-semibold text-sm text-amber-800 dark:text-amber-300">2026–2028</span>
+              </div>
+              <p className="text-sm text-muted-foreground">Cobrança-teste do <strong>IBS e CBS</strong> — novos tributos que substituirão ICMS, ISS, PIS e COFINS gradualmente.</p>
+            </div>
+            <div className="bg-white dark:bg-amber-950/20 rounded-xl p-5 border border-amber-200 dark:border-amber-800">
+              <div className="flex items-center gap-2 mb-3">
+                <Clock className="h-4 w-4 text-amber-600" />
+                <span className="font-semibold text-sm text-amber-800 dark:text-amber-300">Simples Nacional</span>
+              </div>
+              <p className="text-sm text-muted-foreground">Empresas do Simples <strong>não podem transferir créditos de IBS/CBS</strong> para clientes B2B — isso reduz competitividade em vendas entre empresas.</p>
+            </div>
+            <div className="bg-white dark:bg-amber-950/20 rounded-xl p-5 border border-amber-200 dark:border-amber-800">
+              <div className="flex items-center gap-2 mb-3">
+                <Zap className="h-4 w-4 text-amber-600" />
+                <span className="font-semibold text-sm text-amber-800 dark:text-amber-300">Ação necessária</span>
+              </div>
+              <p className="text-sm text-muted-foreground">Mais de 70% das empresas do Simples vendem B2B. Pode valer a pena <strong>migrar para Lucro Presumido ou Real</strong> antes de 2027.</p>
+            </div>
+          </div>
         </div>
       </section>
 
       <section id="features" className="py-24 px-6">
         <div className="max-w-6xl mx-auto">
           <div className="text-center mb-16">
-            <h2 className="text-4xl font-bold mb-4">Três módulos. Uma plataforma.</h2>
-            <p className="text-lg text-muted-foreground">Tudo que sua empresa precisa para pagar menos impostos legalmente.</p>
+            <h2 className="text-4xl font-bold mb-4">Três módulos. Um diagnóstico completo.</h2>
+            <p className="text-lg text-muted-foreground">Identifique oportunidades fiscais antes de levar para o contador.</p>
           </div>
           <div className="grid md:grid-cols-3 gap-8">
             <Card className="border-2 hover:border-emerald-600/50 transition-colors">
@@ -149,12 +180,13 @@ export default function Landing() {
                 <CardTitle className="text-xl">Auditor NCM</CardTitle>
               </CardHeader>
               <CardContent>
-                <p className="text-muted-foreground mb-4">Upload do XML da NF-e e análise automática de NCM, CFOP e CEST. Identifica erros de classificação que geram pagamento indevido de impostos.</p>
+                <p className="text-muted-foreground mb-4">Upload do XML da NF-e e análise com IA de classificações NCM e CFOP. Identifica possíveis erros que merecem revisão com seu contador.</p>
                 <ul className="space-y-2 text-sm">
-                  <li className="flex items-center gap-2"><CheckCircle2 className="h-4 w-4 text-emerald-600" /> Análise item a item</li>
-                  <li className="flex items-center gap-2"><CheckCircle2 className="h-4 w-4 text-emerald-600" /> Sugestão de NCM correto</li>
-                  <li className="flex items-center gap-2"><CheckCircle2 className="h-4 w-4 text-emerald-600" /> Cálculo da economia</li>
+                  <li className="flex items-center gap-2"><CheckCircle2 className="h-4 w-4 text-emerald-600" /> Análise item a item com IA</li>
+                  <li className="flex items-center gap-2"><CheckCircle2 className="h-4 w-4 text-emerald-600" /> Sugestão de NCM com base legal</li>
+                  <li className="flex items-center gap-2"><CheckCircle2 className="h-4 w-4 text-emerald-600" /> Relatório para o contador</li>
                 </ul>
+                <p className="text-xs text-muted-foreground mt-3 italic">As sugestões são indicativas — a decisão final é do contador.</p>
               </CardContent>
             </Card>
 
@@ -166,29 +198,34 @@ export default function Landing() {
                 <CardTitle className="text-xl">Simulador de Regime</CardTitle>
               </CardHeader>
               <CardContent>
-                <p className="text-muted-foreground mb-4">Compare Simples Nacional, Lucro Presumido e Lucro Real lado a lado. Descubra o regime ideal para o perfil financeiro da sua empresa.</p>
+                <p className="text-muted-foreground mb-4">Compare Simples Nacional, Lucro Presumido e Lucro Real com base nos seus dados. Inclui análise de impacto B2B/B2C da Reforma Tributária.</p>
                 <ul className="space-y-2 text-sm">
-                  <li className="flex items-center gap-2"><CheckCircle2 className="h-4 w-4 text-emerald-600" /> Comparativo 3 regimes</li>
-                  <li className="flex items-center gap-2"><CheckCircle2 className="h-4 w-4 text-emerald-600" /> Cálculo detalhado</li>
-                  <li className="flex items-center gap-2"><CheckCircle2 className="h-4 w-4 text-emerald-600" /> Recomendação com IA</li>
+                  <li className="flex items-center gap-2"><CheckCircle2 className="h-4 w-4 text-emerald-600" /> Comparativo dos 3 regimes</li>
+                  <li className="flex items-center gap-2"><CheckCircle2 className="h-4 w-4 text-emerald-600" /> Impacto B2B vs B2C (reforma)</li>
+                  <li className="flex items-center gap-2"><CheckCircle2 className="h-4 w-4 text-emerald-600" /> Parecer executivo com IA</li>
                 </ul>
+                <p className="text-xs text-muted-foreground mt-3 italic">Baseado nas tabelas oficiais — não substitui análise contábil.</p>
               </CardContent>
             </Card>
 
-            <Card className="border-2 hover:border-emerald-600/50 transition-colors">
+            <Card className="border-2 hover:border-emerald-600/50 transition-colors relative">
               <CardHeader>
                 <div className="w-12 h-12 rounded-xl bg-amber-100 dark:bg-amber-950/50 flex items-center justify-center mb-4">
                   <TrendingUp className="h-6 w-6 text-amber-600" />
                 </div>
-                <CardTitle className="text-xl">Recuperador de Créditos</CardTitle>
+                <div className="flex items-center gap-2">
+                  <CardTitle className="text-xl">Recuperador de Créditos</CardTitle>
+                  <Badge variant="secondary" className="text-xs">Em breve</Badge>
+                </div>
               </CardHeader>
               <CardContent>
-                <p className="text-muted-foreground mb-4">Identifica créditos tributários de PIS, COFINS, ICMS e IPI que sua empresa tem direito mas não está aproveitando.</p>
+                <p className="text-muted-foreground mb-4">Calcula o potencial de créditos tributários de PIS/COFINS que sua empresa deixa de aproveitar com base nas NF-es já analisadas.</p>
                 <ul className="space-y-2 text-sm">
-                  <li className="flex items-center gap-2"><CheckCircle2 className="h-4 w-4 text-emerald-600" /> Créditos de PIS/COFINS</li>
-                  <li className="flex items-center gap-2"><CheckCircle2 className="h-4 w-4 text-emerald-600" /> Créditos de ICMS</li>
-                  <li className="flex items-center gap-2"><CheckCircle2 className="h-4 w-4 text-emerald-600" /> Relatório detalhado</li>
+                  <li className="flex items-center gap-2"><CheckCircle2 className="h-4 w-4 text-muted-foreground" /> Créditos de PIS/COFINS estimados</li>
+                  <li className="flex items-center gap-2"><CheckCircle2 className="h-4 w-4 text-muted-foreground" /> Impacto da migração de regime</li>
+                  <li className="flex items-center gap-2"><CheckCircle2 className="h-4 w-4 text-muted-foreground" /> Relatório para análise contábil</li>
                 </ul>
+                <p className="text-xs text-muted-foreground mt-3 italic">Disponível em breve nos planos Pro e Business.</p>
               </CardContent>
             </Card>
           </div>
@@ -199,7 +236,7 @@ export default function Landing() {
         <div className="max-w-5xl mx-auto">
           <div className="text-center mb-16">
             <h2 className="text-4xl font-bold mb-4">Como funciona</h2>
-            <p className="text-lg text-muted-foreground">3 passos simples para pagar menos impostos</p>
+            <p className="text-lg text-muted-foreground">3 passos para ter um diagnóstico fiscal completo</p>
           </div>
           <div className="grid md:grid-cols-3 gap-12">
             <div className="text-center">
@@ -207,24 +244,24 @@ export default function Landing() {
                 <Upload className="h-8 w-8 text-emerald-600" />
               </div>
               <div className="text-sm font-bold text-emerald-600 mb-2">PASSO 1</div>
-              <h3 className="text-xl font-bold mb-2">Upload do XML</h3>
-              <p className="text-muted-foreground">Faça upload do XML das suas notas fiscais (NF-e). Aceita arquivos individuais ou em lote.</p>
+              <h3 className="text-xl font-bold mb-2">Envie seus dados</h3>
+              <p className="text-muted-foreground">Upload do XML das NF-es ou planilha com seus dados financeiros. Aceita XML, CSV e Excel.</p>
             </div>
             <div className="text-center">
               <div className="w-16 h-16 rounded-full bg-emerald-100 dark:bg-emerald-950/50 flex items-center justify-center mx-auto mb-6">
                 <BarChart3 className="h-8 w-8 text-emerald-600" />
               </div>
               <div className="text-sm font-bold text-emerald-600 mb-2">PASSO 2</div>
-              <h3 className="text-xl font-bold mb-2">Análise com IA</h3>
-              <p className="text-muted-foreground">Nossa IA analisa cada item, verifica NCMs, simula regimes e identifica oportunidades de economia.</p>
+              <h3 className="text-xl font-bold mb-2">IA analisa</h3>
+              <p className="text-muted-foreground">Nossa IA verifica NCMs, simula os três regimes e identifica pontos de atenção com base na legislação.</p>
             </div>
             <div className="text-center">
               <div className="w-16 h-16 rounded-full bg-emerald-100 dark:bg-emerald-950/50 flex items-center justify-center mx-auto mb-6">
                 <FileText className="h-8 w-8 text-emerald-600" />
               </div>
               <div className="text-sm font-bold text-emerald-600 mb-2">PASSO 3</div>
-              <h3 className="text-xl font-bold mb-2">Relatório de Economia</h3>
-              <p className="text-muted-foreground">Receba um relatório detalhado com todas as correções sugeridas e o valor que pode economizar.</p>
+              <h3 className="text-xl font-bold mb-2">Relatório para o contador</h3>
+              <p className="text-muted-foreground">Receba um relatório estruturado para levar à reunião com seu contador e embasar a decisão.</p>
             </div>
           </div>
         </div>
@@ -279,11 +316,12 @@ export default function Landing() {
 
       <section className="py-16 px-6 bg-emerald-600 text-white">
         <div className="max-w-4xl mx-auto text-center">
-          <h2 className="text-3xl font-bold mb-4">Pronto para pagar menos impostos?</h2>
-          <p className="text-emerald-100 text-lg mb-8">Faça seu diagnóstico gratuito agora e descubra quanto sua empresa pode economizar.</p>
+          <h2 className="text-3xl font-bold mb-4">Antecipe, simule e planeje</h2>
+          <p className="text-emerald-100 text-lg mb-2">A pior surpresa tributária é a que chega depois que você já pagou.</p>
+          <p className="text-emerald-200 text-sm mb-8">Com a Reforma Tributária em andamento, este é o momento de revisar seu regime.</p>
           <Link href="/auth/register">
             <Button size="lg" variant="secondary" className="text-lg px-8 py-6">
-              Começar Diagnóstico Grátis <ArrowRight className="ml-2 h-5 w-5" />
+              Fazer Diagnóstico Grátis <ArrowRight className="ml-2 h-5 w-5" />
             </Button>
           </Link>
         </div>
@@ -299,6 +337,7 @@ export default function Landing() {
             <Shield className="h-4 w-4" />
             <span>Dados criptografados</span>
             <span>LGPD Compliant</span>
+            <span>Resultados são estimativas — consulte seu contador</span>
           </div>
           <p className="text-sm text-muted-foreground">2026 FiscalAI. Todos os direitos reservados.</p>
         </div>

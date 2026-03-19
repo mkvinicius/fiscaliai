@@ -98,9 +98,22 @@ class ApiService {
     annualExpenses: number;
     sector: string;
     currentRegime: string;
+    clientProfile?: string;
     companyId?: string;
   }): Promise<any> {
     return this.request('/simulator/regime', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  }
+
+  async analyzeCredits(data: {
+    companyId: string;
+    uploadId: string;
+    currentRegime: string;
+    clientProfile?: string;
+  }): Promise<any> {
+    return this.request('/creditos/analyze', {
       method: 'POST',
       body: JSON.stringify(data),
     });

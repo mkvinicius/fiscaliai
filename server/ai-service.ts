@@ -44,7 +44,7 @@ Para cada item, analise:
 REGRAS IMPORTANTES:
 - Seja conservador nas sugestões - só sugira mudança quando tiver alta confiança
 - Sempre indique a base legal da sugestão
-- A economia potencial é uma ESTIMATIVA baseada na diferença de alíquotas
+- A economia potencial é uma ESTIMATIVA indicativa — não representa garantia de economia real
 - NCMs genéricos frequentemente têm alíquotas maiores que específicos
 - Considere também impactos em PIS/COFINS e substituição tributária`;
 
@@ -126,11 +126,11 @@ Analise os dados financeiros fornecidos e dê uma recomendação detalhada sobre
 
 Considere:
 - Simples Nacional: anexos I a V, fator R, sublimites estaduais, atividades vedadas
-- Lucro Presumido: alíquotas de presunção por atividade, PIS/COFINS cumulativo
-- Lucro Real: apuração trimestral/anual, créditos PIS/COFINS não-cumulativo, prejuízos fiscais
-- Reforma tributária e impactos futuros
+- Lucro Presumido: alíquotas de presunção por atividade, PIS/COFINS cumulativo (3.65%)
+- Lucro Real: apuração trimestral/anual, créditos PIS/COFINS não-cumulativo (9.25%), prejuízos fiscais
+- Reforma tributária (EC 132/2023): IBS e CBS impactam crédito tributário B2B no Simples Nacional
 
-Seja prático e objetivo nas recomendações.`;
+Seja prático e objetivo. Mencione os riscos e próximos passos. Lembre que os valores são estimativas.`;
 
 export async function analyzeRegimeWithAI(data: {
   annualRevenue: number;
@@ -138,12 +138,18 @@ export async function analyzeRegimeWithAI(data: {
   annualExpenses: number;
   sector: string;
   currentRegime: string;
+  clientProfile: string;
   simplesTotal: string | null;
+  simplesAnexo: string | null;
   presumidoTotal: string;
   realTotal: string;
   bestRegime: string;
   potentialSaving: string;
 }): Promise<string> {
+  const clientProfileLabel = data.clientProfile === "b2b" ? "Principalmente B2B (vende para empresas)" : 
+    data.clientProfile === "b2c" ? "Principalmente B2C (vende para consumidor final)" : 
+    "Misto B2B e B2C";
+
   try {
     const message = await anthropic.messages.create({
       model: "claude-haiku-4-5",
@@ -158,15 +164,20 @@ Dados da empresa:
 - Despesas anuais: R$ ${data.annualExpenses.toLocaleString("pt-BR")}
 - Setor: ${data.sector}
 - Regime atual: ${data.currentRegime}
+- Perfil de clientes: ${clientProfileLabel}
 
 Resultados da simulação:
-${data.simplesTotal ? `- Simples Nacional: R$ ${data.simplesTotal}` : "- Simples Nacional: Inelegível"}
+${data.simplesTotal ? `- Simples Nacional (${data.simplesAnexo}): R$ ${data.simplesTotal}` : "- Simples Nacional: Inelegível (faturamento acima de R$ 4,8M)"}
 - Lucro Presumido: R$ ${data.presumidoTotal}
 - Lucro Real: R$ ${data.realTotal}
-- Melhor regime: ${data.bestRegime}
-- Economia potencial: R$ ${data.potentialSaving}
+- Melhor regime estimado: ${data.bestRegime}
+- Economia potencial estimada: R$ ${data.potentialSaving}
 
-Responda em português com recomendação prática, riscos e próximos passos.`
+Contexto da Reforma Tributária 2026:
+${data.clientProfile === "b2b" ? "IMPORTANTE: Como a empresa vende principalmente para outras empresas (B2B), se estiver no Simples Nacional, seus clientes NÃO poderão aproveitar créditos de IBS/CBS — isso pode prejudicar a competitividade da empresa a partir de 2027." : ""}
+${data.clientProfile === "b2c" ? "Como a empresa vende principalmente para consumidor final (B2C), o impacto do crédito IBS/CBS é menor — a permanência no Simples pode ser mais interessante." : ""}
+
+Responda em português com: (1) análise da situação atual, (2) recomendação principal, (3) impacto da Reforma Tributária 2026, (4) próximos passos práticos. Deixe claro que os valores são estimativas e que a decisão final deve ser tomada com o contador.`
       }],
       system: REGIME_ANALYSIS_SYSTEM_PROMPT,
     });
@@ -245,5 +256,62 @@ Responda APENAS com JSON (sem markdown):
   } catch (error) {
     console.error("AI CSV analysis error:", error);
     return { detectedColumns: {}, confidence: 0 };
+  }
+}
+
+export async function analyzeCreditsWithAI(data: {
+  companyName: string;
+  currentRegime: string;
+  clientProfile: string;
+  totalPurchasesValue: number;
+  estimatedPisCofinsCredit: number;
+  estimatedIcmsCredit: number;
+  totalEstimatedCredit: number;
+  itemCount: number;
+  reformImpact: string;
+}): Promise<string> {
+  const regimeLabel: Record<string, string> = {
+    simples: "Simples Nacional",
+    presumido: "Lucro Presumido",
+    real: "Lucro Real",
+  };
+
+  const clientLabel = data.clientProfile === "b2b" ? "B2B (vende para empresas)" :
+    data.clientProfile === "b2c" ? "B2C (vende para consumidor final)" : "Misto B2B e B2C";
+
+  try {
+    const message = await anthropic.messages.create({
+      model: "claude-haiku-4-5",
+      max_tokens: 4096,
+      messages: [{
+        role: "user",
+        content: `Analise o potencial de créditos tributários desta empresa e dê uma recomendação:
+
+Empresa: ${data.companyName}
+Regime atual: ${regimeLabel[data.currentRegime] || data.currentRegime}
+Perfil de clientes: ${clientLabel}
+Total de compras/entradas analisadas: R$ ${data.totalPurchasesValue.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+Itens analisados: ${data.itemCount}
+
+Créditos estimados:
+- PIS/COFINS (regime não-cumulativo): R$ ${data.estimatedPisCofinsCredit.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+- ICMS sobre entradas (estimativa): R$ ${data.estimatedIcmsCredit.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+- Total estimado: R$ ${data.totalEstimatedCredit.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+
+Impacto da Reforma Tributária: ${data.reformImpact}
+
+Dê uma análise em 3 parágrafos: (1) situação atual de créditos, (2) oportunidade e o que fazer, (3) próximos passos práticos. 
+Deixe claro que os valores são estimativas e que a validação deve ser feita pelo contador com os documentos originais.`
+      }],
+      system: `Você é um especialista em recuperação de créditos tributários brasileiros. 
+Seu foco é PIS/COFINS não-cumulativo (Lucro Real), créditos de ICMS e oportunidades da Reforma Tributária.
+Seja direto e prático. Sempre mencione que os valores são estimativos e precisam de validação contábil.`,
+    });
+
+    const content = message.content[0];
+    return content.type === "text" ? content.text : "Análise não disponível.";
+  } catch (error) {
+    console.error("AI credits analysis error:", error);
+    return "Análise de IA temporariamente indisponível.";
   }
 }

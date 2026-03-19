@@ -6,7 +6,7 @@ import passport from "passport";
 import { z } from "zod";
 import { parseNfeXml } from "./xml-parser";
 import { parseSpreadsheet } from "./file-parser";
-import { auditNcmBatchWithAI, analyzeRegimeWithAI, analyzeCsvDataWithAI } from "./ai-service";
+import { auditNcmBatchWithAI, analyzeRegimeWithAI, analyzeCsvDataWithAI, analyzeCreditsWithAI } from "./ai-service";
 import multer from "multer";
 import { getUncachableStripeClient, getStripePublishableKey } from "./stripeClient";
 
@@ -25,27 +25,80 @@ declare global {
   }
 }
 
+interface SimplesTable {
+  limit: number;
+  aliq: number;
+  pd: number;
+}
+
+const SIMPLES_ANEXO_I: SimplesTable[] = [
+  { limit: 180000, aliq: 0.040, pd: 0 },
+  { limit: 360000, aliq: 0.073, pd: 5940 },
+  { limit: 720000, aliq: 0.095, pd: 13860 },
+  { limit: 1800000, aliq: 0.107, pd: 22500 },
+  { limit: 3600000, aliq: 0.143, pd: 87300 },
+  { limit: 4800000, aliq: 0.190, pd: 378000 },
+];
+
+const SIMPLES_ANEXO_II: SimplesTable[] = [
+  { limit: 180000, aliq: 0.045, pd: 0 },
+  { limit: 360000, aliq: 0.078, pd: 5940 },
+  { limit: 720000, aliq: 0.100, pd: 13860 },
+  { limit: 1800000, aliq: 0.112, pd: 22500 },
+  { limit: 3600000, aliq: 0.147, pd: 85500 },
+  { limit: 4800000, aliq: 0.300, pd: 720000 },
+];
+
+const SIMPLES_ANEXO_III: SimplesTable[] = [
+  { limit: 180000, aliq: 0.060, pd: 0 },
+  { limit: 360000, aliq: 0.112, pd: 9360 },
+  { limit: 720000, aliq: 0.135, pd: 17640 },
+  { limit: 1800000, aliq: 0.160, pd: 35640 },
+  { limit: 3600000, aliq: 0.210, pd: 125640 },
+  { limit: 4800000, aliq: 0.330, pd: 648000 },
+];
+
+const SIMPLES_ANEXO_V: SimplesTable[] = [
+  { limit: 180000, aliq: 0.155, pd: 0 },
+  { limit: 360000, aliq: 0.180, pd: 4500 },
+  { limit: 720000, aliq: 0.195, pd: 9900 },
+  { limit: 1800000, aliq: 0.205, pd: 17100 },
+  { limit: 3600000, aliq: 0.230, pd: 62100 },
+  { limit: 4800000, aliq: 0.305, pd: 540000 },
+];
+
+function calcSimplesByTable(rbt12: number, table: SimplesTable[]): { total: number; effectiveRate: number } | null {
+  if (rbt12 > 4800000) return null;
+  const faixa = table.find(f => rbt12 <= f.limit);
+  if (!faixa) return null;
+  const effectiveRate = (rbt12 * faixa.aliq - faixa.pd) / rbt12;
+  return { total: rbt12 * effectiveRate, effectiveRate: effectiveRate * 100 };
+}
+
+function getSimplesBySector(sector: string): { table: SimplesTable[]; anexo: string } {
+  if (sector === "commerce") return { table: SIMPLES_ANEXO_I, anexo: "Anexo I - Comércio" };
+  if (sector === "industry") return { table: SIMPLES_ANEXO_II, anexo: "Anexo II - Indústria" };
+  if (sector === "transport") return { table: SIMPLES_ANEXO_III, anexo: "Anexo III - Serviços/Transporte" };
+  if (sector === "services_liberal") return { table: SIMPLES_ANEXO_V, anexo: "Anexo V - Serviços (profissões regulamentadas)" };
+  return { table: SIMPLES_ANEXO_III, anexo: "Anexo III - Serviços" };
+}
+
 function simulateRegime(data: {
   annualRevenue: number;
   annualPayroll: number;
   annualExpenses: number;
   sector: string;
   currentRegime: string;
+  clientProfile: string;
 }) {
   const { annualRevenue, annualPayroll, annualExpenses, sector } = data;
   const profit = annualRevenue - annualExpenses;
   const profitMargin = profit / annualRevenue;
 
-  let simplesRate: number;
-  if (annualRevenue <= 180000) simplesRate = 6.0;
-  else if (annualRevenue <= 360000) simplesRate = 11.2;
-  else if (annualRevenue <= 720000) simplesRate = 13.5;
-  else if (annualRevenue <= 1800000) simplesRate = 16.0;
-  else if (annualRevenue <= 3600000) simplesRate = 21.0;
-  else if (annualRevenue <= 4800000) simplesRate = 33.0;
-  else simplesRate = -1;
-
-  const simplesTotal = simplesRate > 0 ? annualRevenue * (simplesRate / 100) : -1;
+  const { table: simplesTable, anexo: simplesAnexo } = getSimplesBySector(sector);
+  const simplesCalc = calcSimplesByTable(annualRevenue, simplesTable);
+  const simplesTotal = simplesCalc ? simplesCalc.total : -1;
+  const simplesRate = simplesCalc ? simplesCalc.effectiveRate : -1;
 
   let presumptionRate: number;
   if (sector === "commerce") presumptionRate = 8;
@@ -60,9 +113,8 @@ function simulateRegime(data: {
   const presumidoTotal = irpj + csll + pisCofins;
   const presumidoRate = (presumidoTotal / annualRevenue) * 100;
 
-  const realProfit = profit;
-  const irpjReal = Math.max(0, realProfit * 0.15) + Math.max(0, realProfit - 240000) * 0.10;
-  const csllReal = Math.max(0, realProfit * 0.09);
+  const irpjReal = Math.max(0, profit * 0.15) + Math.max(0, profit - 240000) * 0.10;
+  const csllReal = Math.max(0, profit * 0.09);
   const pisReal = annualRevenue * 0.0165;
   const cofinsReal = annualRevenue * 0.076;
   const creditsPisCofins = annualExpenses * 0.0925 * 0.6;
@@ -82,6 +134,7 @@ function simulateRegime(data: {
   return {
     simplesTotal: simplesTotal > 0 ? simplesTotal.toFixed(2) : null,
     simplesRate: simplesRate > 0 ? simplesRate.toFixed(2) : null,
+    simplesAnexo,
     presumidoTotal: presumidoTotal.toFixed(2),
     presumidoRate: presumidoRate.toFixed(2),
     realTotal: Math.max(0, realTotal).toFixed(2),
@@ -93,6 +146,8 @@ function simulateRegime(data: {
       presumptionRate,
       creditsPisCofins: creditsPisCofins.toFixed(2),
       simplesEligible: annualRevenue <= 4800000,
+      clientProfile: data.clientProfile,
+      simplesAnexo,
     },
   };
 }
@@ -430,7 +485,7 @@ export async function registerRoutes(
 
   app.post("/api/simulator/regime", requireAuth, async (req, res) => {
     try {
-      const { annualRevenue, annualPayroll, annualExpenses, sector, currentRegime, companyId, withAI } = req.body;
+      const { annualRevenue, annualPayroll, annualExpenses, sector, currentRegime, clientProfile, companyId, withAI } = req.body;
 
       if (!annualRevenue || !annualPayroll || !annualExpenses || !currentRegime) {
         return res.status(400).json({ message: "Dados financeiros obrigatórios" });
@@ -442,6 +497,7 @@ export async function registerRoutes(
         annualExpenses: parseFloat(annualExpenses),
         sector: sector || "services",
         currentRegime,
+        clientProfile: clientProfile || "mixed",
       });
 
       let aiAnalysis: string | null = null;
@@ -453,6 +509,7 @@ export async function registerRoutes(
             annualExpenses: parseFloat(annualExpenses),
             sector: sector || "services",
             currentRegime,
+            clientProfile: clientProfile || "mixed",
             ...result,
           });
         } catch (error) {
@@ -489,6 +546,84 @@ export async function registerRoutes(
   app.get("/api/simulator/history", requireAuth, async (req, res) => {
     const simulations = await storage.getRegimeSimulationsByUser(req.user!.id);
     res.json(simulations);
+  });
+
+  app.post("/api/creditos/analyze", requireAuth, async (req, res) => {
+    try {
+      const { companyId, uploadId, currentRegime, clientProfile } = req.body;
+      if (!companyId || !uploadId || !currentRegime) {
+        return res.status(400).json({ message: "companyId, uploadId e currentRegime são obrigatórios" });
+      }
+
+      const company = await storage.getCompany(companyId);
+      if (!company || company.userId !== req.user!.id) {
+        return res.status(404).json({ message: "Empresa não encontrada" });
+      }
+
+      const upload = await storage.getNfeUpload(uploadId);
+      if (!upload) return res.status(404).json({ message: "Upload não encontrado" });
+
+      const items = await storage.getNfeItemsByUpload(uploadId);
+      if (items.length === 0) return res.status(400).json({ message: "Nenhum item encontrado neste upload" });
+
+      const totalValue = items.reduce((sum, item) => sum + parseFloat(item.totalValue || "0"), 0);
+
+      let estimatedPisCofinsCredit = 0;
+      let estimatedIcmsCredit = 0;
+      let reformImpact = "";
+
+      if (currentRegime === "real") {
+        estimatedPisCofinsCredit = totalValue * 0.0925 * 0.7;
+        estimatedIcmsCredit = totalValue * 0.12 * 0.5;
+        reformImpact = "No Lucro Real, você já pode aproveitar créditos de PIS/COFINS não-cumulativo. Com a Reforma (IBS/CBS), empresas no Lucro Real poderão transferir créditos para clientes B2B — vantagem competitiva a partir de 2027.";
+      } else if (currentRegime === "presumido") {
+        estimatedPisCofinsCredit = totalValue * (0.0925 - 0.0365) * 0.7;
+        estimatedIcmsCredit = totalValue * 0.12 * 0.3;
+        reformImpact = "No Lucro Presumido, o PIS/COFINS é cumulativo (3,65% sem créditos). No Lucro Real, você teria 9,25% de crédito sobre as entradas. Com o IBS/CBS da Reforma, essa diferença de competitividade B2B aumentará.";
+      } else {
+        estimatedPisCofinsCredit = totalValue * 0.0925 * 0.5;
+        estimatedIcmsCredit = totalValue * 0.12 * 0.2;
+        reformImpact = "No Simples Nacional, você não pode transferir créditos de IBS/CBS para clientes B2B após 2026. Se mais de 50% das suas vendas são B2B, pode valer a pena avaliar a migração para Lucro Presumido ou Real com seu contador.";
+      }
+
+      const totalEstimatedCredit = estimatedPisCofinsCredit + estimatedIcmsCredit;
+
+      let aiAnalysis = "";
+      try {
+        aiAnalysis = await analyzeCreditsWithAI({
+          companyName: company.name,
+          currentRegime,
+          clientProfile: clientProfile || "mixed",
+          totalPurchasesValue: totalValue,
+          estimatedPisCofinsCredit,
+          estimatedIcmsCredit,
+          totalEstimatedCredit,
+          itemCount: items.length,
+          reformImpact,
+        });
+      } catch (err) {
+        console.error("AI credits error:", err);
+        aiAnalysis = "Análise de IA temporariamente indisponível.";
+      }
+
+      res.json({
+        companyName: company.name,
+        uploadFileName: upload.fileName,
+        currentRegime,
+        clientProfile: clientProfile || "mixed",
+        itemCount: items.length,
+        totalPurchasesValue: totalValue.toFixed(2),
+        estimatedPisCofinsCredit: estimatedPisCofinsCredit.toFixed(2),
+        estimatedIcmsCredit: estimatedIcmsCredit.toFixed(2),
+        totalEstimatedCredit: totalEstimatedCredit.toFixed(2),
+        reformImpact,
+        aiAnalysis,
+        disclaimer: "Os valores são estimativas baseadas nos dados fornecidos. A recuperação efetiva de créditos depende de análise contábil detalhada com os documentos originais.",
+      });
+    } catch (error) {
+      console.error("Credits analysis error:", error);
+      res.status(500).json({ message: "Erro na análise de créditos" });
+    }
   });
 
   app.get("/api/dashboard", requireAuth, async (req, res) => {

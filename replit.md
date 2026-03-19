@@ -84,14 +84,16 @@ Preferred communication style: Simple, everyday language (Portuguese/Brazilian).
 - HTML report generation for audit results (printable/PDF)
 
 #### 2. Tax Regime Simulator (AI-Enhanced)
-- Input: annual revenue, payroll, expenses, sector, current regime
+- Input: annual revenue, payroll, expenses, sector, current regime, client profile (B2B/B2C/mixed)
 - Calculates: Simples Nacional, Lucro Presumido, Lucro Real (deterministic)
 - AI generates executive analysis with risks, recommendations, and next steps
 - Markdown-aware rendering of AI analysis (headings, numbered lists, bold text)
-- Simples: progressive rates based on revenue brackets (Anexos I-V)
+- Simples: proper Anexo I-V by sector with correct formula (RBT12 × Aliq - PD) / RBT12
+  - Anexo I: Comércio | Anexo II: Indústria | Anexo III: Serviços/Transporte | Anexo V: Serviços liberais
 - Presumido: sector-based presumption rates + IRPJ + CSLL + PIS/COFINS
-- Real: actual profit-based + PIS/COFINS credits
+- Real: actual profit-based + PIS/COFINS credits (9.25% non-cumulative)
 - Outputs: best regime recommendation + potential annual savings + AI parecer
+- AI analysis includes B2B/B2C reform (IBS/CBS EC 132/2023) impact context
 
 #### 3. Dashboard
 - Total companies, uploads, issues found, potential savings

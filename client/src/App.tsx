@@ -23,6 +23,7 @@ import Dashboard from "@/pages/app/dashboard";
 import Auditor from "@/pages/app/auditor";
 import Simulador from "@/pages/app/simulador";
 import Empresas from "@/pages/app/empresas";
+import Creditos from "@/pages/app/creditos";
 
 function AppRoutes() {
   return (
@@ -38,6 +39,7 @@ function AppRoutes() {
             <Route path="/app/auditor" component={Auditor} />
             <Route path="/app/simulador" component={Simulador} />
             <Route path="/app/empresas" component={Empresas} />
+            <Route path="/app/creditos" component={Creditos} />
             <Route component={NotFound} />
           </Switch>
         </AppLayout>
