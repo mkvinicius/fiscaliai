@@ -6,9 +6,82 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
-import { TrendingUp, Loader2, Brain, AlertTriangle, Building2, FileText, Info, Printer } from "lucide-react";
+import { TrendingUp, Loader2, Brain, AlertTriangle, Building2, FileText, Info, Printer, Clock, Zap } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+
+interface CreditOpportunity {
+  title: string;
+  description: string;
+  regimes: string[];
+  potential: string;
+  color: string;
+}
+
+const CREDIT_OPPORTUNITIES: CreditOpportunity[] = [
+  {
+    title: "Exclusão do ICMS da Base PIS/COFINS",
+    description: '"Tese do Século" — STF RE 574.706/PR. ICMS não integra a base de cálculo do PIS e COFINS. Retroativo 5 anos com correção SELIC.',
+    regimes: ["real"],
+    potential: "Alta",
+    color: "emerald",
+  },
+  {
+    title: "Créditos PIS/COFINS sobre Insumos",
+    description: "Matérias-primas, embalagens, energia elétrica, aluguéis, fretes e serviços utilizados no processo produtivo geram crédito de 9,25% (1,65% PIS + 7,6% COFINS).",
+    regimes: ["real"],
+    potential: "Alta",
+    color: "emerald",
+  },
+  {
+    title: "Produtos Monofásicos",
+    description: "Combustíveis (NCM 2710/2711), bebidas (NCM 2202/2203), higiene pessoal e perfumaria. O PIS/COFINS já foi recolhido pelo fabricante — revendedor não deve pagar novamente.",
+    regimes: ["simples", "presumido", "real"],
+    potential: "Média",
+    color: "blue",
+  },
+  {
+    title: "ICMS-ST Recolhido a Maior",
+    description: "Quando a operação não se concretiza ou o preço final é inferior ao preço presumido na ST. Direito à restituição junto à SEFAZ estadual.",
+    regimes: ["simples", "presumido", "real"],
+    potential: "Média",
+    color: "blue",
+  },
+  {
+    title: "Crédito Presumido de Estoque",
+    description: "Ao migrar do Simples/Presumido para o Lucro Real, direito a crédito de 3,65% sobre o estoque inicial (0,65% PIS + 3% COFINS), aproveitável em 12 parcelas mensais.",
+    regimes: ["real"],
+    potential: "Média",
+    color: "amber",
+  },
+  {
+    title: "Regime Híbrido IBS/CBS (Reforma 2026)",
+    description: "Simples Nacional B2B pode optar por recolher IBS/CBS separadamente até setembro/2026, permitindo que clientes aproveitem crédito integral — vantagem competitiva a partir de 2027.",
+    regimes: ["simples"],
+    potential: "Estratégico",
+    color: "purple",
+  },
+];
+
+function renderMarkdown(text: string) {
+  return text.split("\n").map((line, i) => {
+    const trimmed = line.trim();
+    if (!trimmed) return <div key={i} className="h-2" />;
+    if (trimmed.startsWith("**") && trimmed.endsWith("**") && trimmed.length > 4) {
+      return <h4 key={i} className="font-semibold text-sm mt-3 mb-1">{trimmed.slice(2, -2)}</h4>;
+    }
+    const formatted = trimmed
+      .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+      .replace(/\*(.*?)\*/g, '<em>$1</em>');
+    if (trimmed.match(/^\d+\./)) {
+      return <p key={i} className="text-sm text-muted-foreground leading-relaxed pl-4" dangerouslySetInnerHTML={{ __html: formatted }} />;
+    }
+    if (trimmed.startsWith("- ") || trimmed.startsWith("• ")) {
+      return <p key={i} className="text-sm text-muted-foreground leading-relaxed pl-4" dangerouslySetInnerHTML={{ __html: "• " + formatted.slice(2) }} />;
+    }
+    return <p key={i} className="text-sm text-muted-foreground leading-relaxed" dangerouslySetInnerHTML={{ __html: formatted }} />;
+  });
+}
 
 const REGIMES = [
   { value: "simples", label: "Simples Nacional" },
@@ -104,6 +177,37 @@ export default function Creditos() {
           Os valores calculados são <strong>estimativas indicativas</strong> baseadas nos dados das NF-es. Não representam garantia de recuperação. Sempre valide com seu contador e os documentos fiscais originais.
         </AlertDescription>
       </Alert>
+
+      {!result && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base flex items-center gap-2">
+              <Zap className="h-4 w-4 text-amber-500" />
+              Principais oportunidades de crédito no Brasil
+            </CardTitle>
+            <CardDescription>Estratégias com base em legislação e jurisprudência vigente</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="grid sm:grid-cols-2 gap-3">
+              {CREDIT_OPPORTUNITIES.filter(op => op.regimes.includes(form.currentRegime) || op.regimes.includes("all")).map((op, i) => (
+                <div key={i} className={`p-3 rounded-lg border bg-${op.color}-50 dark:bg-${op.color}-950/20 border-${op.color}-200 dark:border-${op.color}-800`}>
+                  <div className="flex items-start justify-between gap-2 mb-1">
+                    <p className="text-xs font-semibold text-foreground leading-tight">{op.title}</p>
+                    <Badge variant="outline" className={`text-xs shrink-0 border-${op.color}-300 text-${op.color}-700`}>{op.potential}</Badge>
+                  </div>
+                  <p className="text-xs text-muted-foreground leading-relaxed">{op.description}</p>
+                </div>
+              ))}
+            </div>
+            <div className="flex items-center gap-2 mt-4 pt-3 border-t">
+              <Clock className="h-4 w-4 text-muted-foreground shrink-0" />
+              <p className="text-xs text-muted-foreground">
+                <strong>Prazo de recuperação retroativa: 5 anos</strong> (CTN arts. 165-168) — valores corrigidos pela SELIC desde a data do pagamento.
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       <div className="grid lg:grid-cols-2 gap-6">
         <Card>
@@ -257,22 +361,25 @@ export default function Creditos() {
                     <CardTitle className="flex items-center gap-2 text-purple-700 dark:text-purple-400">
                       <Brain className="h-5 w-5" /> Análise do Consultor IA
                     </CardTitle>
-                    <CardDescription>Recomendação gerada por inteligência artificial</CardDescription>
+                    <CardDescription>Análise personalizada com base no regime, setor e perfil de clientes</CardDescription>
                   </CardHeader>
                   <CardContent>
-                    <div className="space-y-3" data-testid="text-ai-analysis">
-                      {result.aiAnalysis.split("\n").map((line: string, i: number) => {
-                        const trimmed = line.trim();
-                        if (!trimmed) return null;
-                        if (trimmed.startsWith("# ")) return <h3 key={i} className="text-lg font-bold mt-4">{trimmed.replace(/^#+ /, "")}</h3>;
-                        if (trimmed.startsWith("## ")) return <h4 key={i} className="text-base font-semibold mt-3">{trimmed.replace(/^#+ /, "")}</h4>;
-                        if (/^\d+\./.test(trimmed)) return <p key={i} className="text-sm text-muted-foreground leading-relaxed pl-4">{trimmed.replace(/\*\*(.*?)\*\*/g, "$1")}</p>;
-                        return <p key={i} className="text-sm text-muted-foreground leading-relaxed">{trimmed.replace(/\*\*(.*?)\*\*/g, "$1")}</p>;
-                      })}
+                    <div className="space-y-1" data-testid="text-ai-analysis">
+                      {renderMarkdown(result.aiAnalysis)}
                     </div>
                   </CardContent>
                 </Card>
               )}
+              
+              <Card className="border-dashed">
+                <CardContent className="pt-4">
+                  <div className="flex items-center gap-2 mb-3">
+                    <Clock className="h-4 w-4 text-amber-500 shrink-0" />
+                    <p className="text-xs font-semibold">Prazo retroativo: 5 anos</p>
+                  </div>
+                  <p className="text-xs text-muted-foreground">Créditos tributários podem ser recuperados retroativamente por até 5 anos (CTN arts. 165-168), corrigidos pela taxa SELIC. Para valores significativos, avalie ação administrativa via PER/DCOMP ou ação judicial com advogado tributarista.</p>
+                </CardContent>
+              </Card>
 
               <Card className="border-dashed border-muted bg-muted/20">
                 <CardContent className="pt-4 flex items-start gap-2">

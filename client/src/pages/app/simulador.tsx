@@ -12,11 +12,12 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 
 const SECTORS = [
-  { value: "commerce", label: "Comércio" },
-  { value: "industry", label: "Indústria" },
-  { value: "services", label: "Serviços (geral)" },
-  { value: "services_liberal", label: "Serviços (profissões regulamentadas)" },
-  { value: "transport", label: "Transporte" },
+  { value: "commerce", label: "Comércio (Anexo I)" },
+  { value: "industry", label: "Indústria (Anexo II)" },
+  { value: "services", label: "Serviços em geral (Anexo III/V — Fator R)" },
+  { value: "services_liberal", label: "Serviços intelectuais/TI/consultoria (Anexo V)" },
+  { value: "transport", label: "Transporte de cargas/passageiros (Anexo III)" },
+  { value: "construction", label: "Construção civil / Limpeza / Vigilância (Anexo IV — CPP separada)" },
 ];
 
 const CLIENT_PROFILES = [
@@ -254,7 +255,14 @@ export default function Simulador() {
             <Card className={`border-2 ${result.bestRegime === "presumido" ? "border-emerald-500" : ""}`}>
               <CardHeader className="pb-3">
                 <div className="flex items-center justify-between">
-                  <CardTitle className="text-lg">Lucro Presumido</CardTitle>
+                  <div>
+                    <CardTitle className="text-lg">Lucro Presumido</CardTitle>
+                    {result.details?.irpjPresumptionRate && (
+                      <p className="text-xs text-muted-foreground mt-0.5">
+                        Presunção IRPJ: {result.details.irpjPresumptionRate}% | CSLL: {result.details.csllPresumptionRate}% | PIS/COFINS: 3,65% cumulativo
+                      </p>
+                    )}
+                  </div>
                   {result.bestRegime === "presumido" && <Badge className="bg-emerald-600">Recomendado</Badge>}
                 </div>
               </CardHeader>
@@ -262,6 +270,12 @@ export default function Simulador() {
                 <div className="space-y-2">
                   <div className="flex justify-between"><span className="text-muted-foreground">Imposto Total</span><span className="font-bold text-lg">{formatCurrency(result.presumidoTotal)}</span></div>
                   <div className="flex justify-between"><span className="text-muted-foreground">Alíquota Efetiva</span><span>{result.presumidoRate}%</span></div>
+                  {result.details?.lc224Applies && (
+                    <div className="flex items-start gap-1 pt-1 border-t">
+                      <AlertTriangle className="h-3 w-3 text-amber-500 shrink-0 mt-0.5" />
+                      <span className="text-xs text-amber-600 dark:text-amber-400">LC 224/2025 aplicada: receita acima de R$ 5M — presunção majorada (+10%) sobre o excedente</span>
+                    </div>
+                  )}
                 </div>
               </CardContent>
             </Card>

@@ -58,6 +58,15 @@ const SIMPLES_ANEXO_III: SimplesTable[] = [
   { limit: 4800000, aliq: 0.330, pd: 648000 },
 ];
 
+const SIMPLES_ANEXO_IV: SimplesTable[] = [
+  { limit: 180000, aliq: 0.045, pd: 0 },
+  { limit: 360000, aliq: 0.090, pd: 8100 },
+  { limit: 720000, aliq: 0.102, pd: 12420 },
+  { limit: 1800000, aliq: 0.140, pd: 39780 },
+  { limit: 3600000, aliq: 0.220, pd: 183780 },
+  { limit: 4800000, aliq: 0.330, pd: 828000 },
+];
+
 const SIMPLES_ANEXO_V: SimplesTable[] = [
   { limit: 180000, aliq: 0.155, pd: 0 },
   { limit: 360000, aliq: 0.180, pd: 4500 },
@@ -79,7 +88,8 @@ function getSimplesBySector(sector: string, fatorR?: number): { table: SimplesTa
   if (sector === "commerce") return { table: SIMPLES_ANEXO_I, anexo: "Anexo I - Comércio" };
   if (sector === "industry") return { table: SIMPLES_ANEXO_II, anexo: "Anexo II - Indústria" };
   if (sector === "transport") return { table: SIMPLES_ANEXO_III, anexo: "Anexo III - Serviços/Transporte" };
-  if (sector === "services_liberal") return { table: SIMPLES_ANEXO_V, anexo: "Anexo V - Serviços (profissões regulamentadas)", fatorR };
+  if (sector === "construction") return { table: SIMPLES_ANEXO_IV, anexo: "Anexo IV - Construção Civil/Limpeza/Vigilância (CPP separada)" };
+  if (sector === "services_liberal") return { table: SIMPLES_ANEXO_V, anexo: "Anexo V - Serviços Intelectuais/Técnicos (TI, engenharia, consultoria, auditoria)", fatorR };
   if (sector === "services" && fatorR !== undefined) {
     if (fatorR >= 0.28) return { table: SIMPLES_ANEXO_III, anexo: "Anexo III - Serviços (Fator R ≥ 28%)", fatorR };
     return { table: SIMPLES_ANEXO_V, anexo: "Anexo V - Serviços (Fator R < 28%)", fatorR };
@@ -90,12 +100,13 @@ function getSimplesBySector(sector: string, fatorR?: number): { table: SimplesTa
 function cnaeToSector(cnae: string): string | null {
   if (!cnae) return null;
   const digits = cnae.replace(/\D/g, "");
+  if (digits.length < 2) return null;
   const div = parseInt(digits.substring(0, 2), 10);
   if (div >= 1 && div <= 3) return "industry";
   if (div >= 5 && div <= 9) return "industry";
   if (div >= 10 && div <= 33) return "industry";
   if (div >= 35 && div <= 39) return "services";
-  if (div >= 41 && div <= 43) return "services";
+  if (div >= 41 && div <= 43) return "construction";
   if (div >= 45 && div <= 47) return "commerce";
   if (div >= 49 && div <= 53) return "transport";
   if (div >= 55 && div <= 56) return "commerce";
@@ -103,6 +114,7 @@ function cnaeToSector(cnae: string): string | null {
   if (div >= 64 && div <= 68) return "services_liberal";
   if (div >= 69 && div <= 75) return "services_liberal";
   if (div >= 77 && div <= 82) return "services";
+  if (div === 80 || div === 81) return "construction";
   if (div >= 84 && div <= 84) return "services";
   if (div >= 85 && div <= 88) return "services";
   if (div >= 90 && div <= 93) return "services";
@@ -136,15 +148,31 @@ function simulateRegime(data: {
   const simplesTotal = simplesCalc ? simplesCalc.total : -1;
   const simplesRate = simplesCalc ? simplesCalc.effectiveRate : -1;
 
-  let presumptionRate: number;
-  if (sector === "commerce") presumptionRate = 8;
-  else if (sector === "industry") presumptionRate = 8;
-  else if (sector === "transport") presumptionRate = 16;
-  else presumptionRate = 32;
+  let irpjPresumptionRate: number;
+  let csllPresumptionRate: number;
+  if (sector === "commerce" || sector === "industry") { irpjPresumptionRate = 8; csllPresumptionRate = 12; }
+  else if (sector === "transport") { irpjPresumptionRate = 16; csllPresumptionRate = 12; }
+  else if (sector === "construction") { irpjPresumptionRate = 8; csllPresumptionRate = 12; }
+  else { irpjPresumptionRate = 32; csllPresumptionRate = 32; }
 
-  const presumedProfit = annualRevenue * (presumptionRate / 100);
-  const irpj = presumedProfit * 0.15 + Math.max(0, presumedProfit - 240000) * 0.10;
-  const csll = presumedProfit * 0.09;
+  let presumedIrpjBase = annualRevenue * (irpjPresumptionRate / 100);
+  let presumedCsllBase = annualRevenue * (csllPresumptionRate / 100);
+
+  const presumptionRate = irpjPresumptionRate;
+
+  const lc224Applies = annualRevenue > 5000000;
+  if (lc224Applies) {
+    const excess = annualRevenue - 5000000;
+    const normalPart = 5000000 * (irpjPresumptionRate / 100);
+    const excessPart = excess * ((irpjPresumptionRate * 1.1) / 100);
+    presumedIrpjBase = normalPart + excessPart;
+    const normalCsll = 5000000 * (csllPresumptionRate / 100);
+    const excessCsll = excess * ((csllPresumptionRate * 1.1) / 100);
+    presumedCsllBase = normalCsll + excessCsll;
+  }
+
+  const irpj = presumedIrpjBase * 0.15 + Math.max(0, presumedIrpjBase - 240000) * 0.10;
+  const csll = presumedCsllBase * 0.09;
   const pisCofins = annualRevenue * 0.0365;
   const presumidoTotal = irpj + csll + pisCofins;
   const presumidoRate = (presumidoTotal / annualRevenue) * 100;
@@ -180,12 +208,15 @@ function simulateRegime(data: {
     details: {
       profitMargin: (profitMargin * 100).toFixed(1),
       presumptionRate,
+      irpjPresumptionRate,
+      csllPresumptionRate,
       creditsPisCofins: creditsPisCofins.toFixed(2),
       simplesEligible: annualRevenue <= 4800000,
       clientProfile: data.clientProfile,
       simplesAnexo,
       fatorR: (fatorR * 100).toFixed(1),
-      fatorRUsed: sector === "services",
+      fatorRUsed: sector === "services" || sector === "services_liberal",
+      lc224Applies,
     },
   };
 }
