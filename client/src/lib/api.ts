@@ -145,6 +145,33 @@ class ApiService {
   getAuditReportUrl(uploadId: string): string {
     return `/api/reports/audit/${uploadId}`;
   }
+
+  async lookupCnpj(cnpj: string): Promise<{
+    razaoSocial: string; nomeFantasia: string; cnae: string; cnaeDescricao: string;
+    municipio: string; uf: string; situacao: string; porte: string; naturezaJuridica: string;
+  }> {
+    return this.request(`/cnpj/${cnpj.replace(/\D/g, "")}`);
+  }
+
+  async chat(messages: { role: "user" | "assistant"; content: string }[]): Promise<{ reply: string }> {
+    return this.request('/chat', {
+      method: 'POST',
+      body: JSON.stringify({ messages }),
+    });
+  }
+
+  async assessReforma2026(data: {
+    annualRevenue: string;
+    annualInsumos: string;
+    b2bPercentage: number;
+    sector: string;
+    currentRegime: string;
+  }): Promise<any> {
+    return this.request('/reforma2026/assess', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  }
 }
 
 export const api = new ApiService();

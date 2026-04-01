@@ -2,7 +2,7 @@ import { Link, useLocation } from "wouter";
 import { useApp } from "@/lib/store";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { LayoutDashboard, FileSearch, Calculator, Building2, TrendingUp, LogOut, Menu, X } from "lucide-react";
+import { LayoutDashboard, FileSearch, Calculator, Building2, TrendingUp, LogOut, Menu, X, MessageSquare, CalendarDays } from "lucide-react";
 import { useState } from "react";
 
 const NAV_ITEMS = [
@@ -10,6 +10,8 @@ const NAV_ITEMS = [
   { href: "/app/auditor", label: "Auditor NCM", icon: FileSearch, badge: null },
   { href: "/app/simulador", label: "Simulador", icon: Calculator, badge: null },
   { href: "/app/creditos", label: "Créditos", icon: TrendingUp, badge: "Beta" },
+  { href: "/app/reforma2026", label: "Reforma 2026", icon: CalendarDays, badge: "Novo" },
+  { href: "/app/assistente", label: "Assistente IA", icon: MessageSquare, badge: "Novo" },
   { href: "/app/empresas", label: "Empresas", icon: Building2, badge: null },
 ];
 

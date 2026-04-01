@@ -1111,5 +1111,194 @@ ${items.map(item => `<tr>
     }
   });
 
+  app.get("/api/cnpj/:cnpj", requireAuth, async (req, res) => {
+    try {
+      const cnpj = req.params.cnpj.replace(/\D/g, "");
+      if (cnpj.length !== 14) return res.status(400).json({ message: "CNPJ inválido" });
+      const response = await fetch(`https://brasilapi.com.br/api/cnpj/v1/${cnpj}`, {
+        headers: { "Accept": "application/json" },
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!response.ok) return res.status(404).json({ message: "CNPJ não encontrado" });
+      const data = await response.json() as any;
+      res.json({
+        razaoSocial: data.razao_social || "",
+        nomeFantasia: data.nome_fantasia || "",
+        cnae: data.cnae_fiscal?.toString() || "",
+        cnaeDescricao: data.cnae_fiscal_descricao || "",
+        municipio: data.municipio || "",
+        uf: data.uf || "",
+        situacao: data.descricao_situacao_cadastral || "",
+        porte: data.porte || "",
+        naturezaJuridica: data.natureza_juridica || "",
+      });
+    } catch (error: any) {
+      if (error?.name === "TimeoutError") return res.status(504).json({ message: "Timeout ao consultar CNPJ" });
+      res.status(500).json({ message: "Erro ao consultar CNPJ" });
+    }
+  });
+
+  app.post("/api/chat", requireAuth, async (req, res) => {
+    try {
+      const { messages, context } = req.body;
+      if (!Array.isArray(messages) || messages.length === 0) {
+        return res.status(400).json({ message: "Mensagens inválidas" });
+      }
+
+      const companies = await storage.getCompaniesByUser(req.user!.id);
+      const simulations = await storage.getRegimeSimulationsByUser(req.user!.id);
+
+      const companiesContext = companies.length > 0
+        ? companies.map(c => `- ${c.name} | Regime: ${c.regime || "não definido"} | CNAE: ${c.cnae || "N/A"} | UF: ${c.state || "N/A"}`).join("\n")
+        : "Nenhuma empresa cadastrada ainda.";
+
+      const simulationsContext = simulations.slice(0, 3).length > 0
+        ? simulations.slice(0, 3).map(s => `- Simulação ${new Date(s.createdAt!).toLocaleDateString("pt-BR")}: Faturamento R$${parseFloat(s.annualRevenue).toLocaleString("pt-BR")} | Melhor regime: ${s.bestRegime} | Economia potencial: R$${parseFloat(s.potentialSaving || "0").toLocaleString("pt-BR")}`).join("\n")
+        : "Nenhuma simulação realizada ainda.";
+
+      const systemPrompt = `Você é o FiscalAI Assistant — um consultor tributário virtual especializado em impostos brasileiros para PMEs.
+
+## DADOS DO USUÁRIO (${req.user!.name})
+
+### Empresas cadastradas:
+${companiesContext}
+
+### Simulações recentes:
+${simulationsContext}
+
+## SEU CONHECIMENTO (2025/2026)
+
+**Simples Nacional:** Limite R$4,8M/ano. Anexos I (comércio) a V (serviços intelectuais). Anexo IV: construção civil/limpeza/vigilância (CPP fora do DAS). Fator R ≥ 28% → Anexo III; < 28% → Anexo V. DAS dia 20 de cada mês.
+
+**Lucro Presumido:** IRPJ 15% + adicional 10% (base trimestral > R$60k). CSLL 9%. Presunção IRPJ: 8% (comércio/indústria), 32% (serviços). Presunção CSLL: 12% (comércio/indústria), 32% (serviços). PIS/COFINS cumulativo: 3,65%. LC 224/2025: +10% presunção para receita > R$5M (desde jan/2026).
+
+**Lucro Real:** IRPJ 15% + 10% adicional. CSLL 9%. PIS/COFINS não-cumulativo: 9,25% com créditos. Vantajoso quando margem < 8% (comércio) ou < 32% (serviços).
+
+**Reforma Tributária 2026-2033:**
+- 2026: Fase testes. Simples DISPENSADO de recolher IBS/CBS. Destacar informativamente nas notas.
+- Até SET/2026: Simples pode optar pelo Regime Híbrido (IBS/CBS fora do DAS) — vantagem B2B
+- 2027: CBS substitui PIS/COFINS. IPI zerado (exceto ZFM).
+- 2029-2032: IBS substitui ICMS/ISS progressivamente.
+- 2033: Sistema antigo extinto.
+
+**Recuperação de créditos:**
+- "Tese do Século" (STF RE 574.706): ICMS fora da base PIS/COFINS — Lucro Real
+- Monofásicos: combustíveis (NCM 2710/2711), bebidas, higiene — revendedor não recolhe novamente
+- ICMS-ST: restituição quando preço final < base ST
+- Prazo prescricional: 5 anos retroativos (CTN arts. 165-168), corrigidos pela SELIC
+
+**NCM:** 8 dígitos obrigatórios. Multa por erro: até 100% do valor. TIPI 2025 vigente.
+
+**Prazos importantes:**
+- PGDAS-D (Simples): dia 20 de cada mês
+- DCTF (Presumido/Real): dia 15 do 2º mês seguinte
+- ECF (Lucro Real): julho de cada ano
+- Regime híbrido: decisão até setembro/2026 para valer em 2027
+
+## ESTILO DE RESPOSTA
+- Seja direto, objetivo e prático
+- Use exemplos com números quando possível
+- Mencione prazo e urgência quando relevante
+- Sempre reforce que decisões importantes precisam de contador
+- Responda em português brasileiro
+- Máximo 300 palavras por resposta (seja conciso)`;
+
+      const Anthropic = (await import("@anthropic-ai/sdk")).default;
+      const client = new Anthropic({
+        apiKey: process.env.AI_INTEGRATIONS_ANTHROPIC_API_KEY,
+        baseURL: process.env.AI_INTEGRATIONS_ANTHROPIC_BASE_URL,
+      });
+
+      const chatMessages = messages.map((m: any) => ({
+        role: m.role as "user" | "assistant",
+        content: m.content,
+      }));
+
+      const response = await client.messages.create({
+        model: "claude-haiku-4-5",
+        max_tokens: 1024,
+        system: systemPrompt,
+        messages: chatMessages,
+      });
+
+      const reply = response.content[0].type === "text" ? response.content[0].text : "Não consegui processar sua pergunta.";
+      res.json({ reply });
+    } catch (error) {
+      console.error("Chat error:", error);
+      res.status(500).json({ message: "Erro no assistente" });
+    }
+  });
+
+  app.post("/api/reforma2026/assess", requireAuth, async (req, res) => {
+    try {
+      const { annualRevenue, b2bPercentage, annualInsumos, sector, currentRegime, clientProfile } = req.body;
+      const revenue = parseFloat(annualRevenue) || 0;
+      const b2b = parseFloat(b2bPercentage) || 0;
+      const insumos = parseFloat(annualInsumos) || 0;
+
+      const b2bRevenue = revenue * (b2b / 100);
+      const b2cRevenue = revenue * ((100 - b2b) / 100);
+
+      const IBS_CBS_RATE_2027 = 0.0925;
+      const SPLIT_PAYMENT_DAYS = 30;
+
+      const creditValueToClients = b2bRevenue * IBS_CBS_RATE_2027;
+      const creditOnInsumos = insumos * IBS_CBS_RATE_2027;
+      const splitPaymentMonthly = (b2bRevenue / 12) * IBS_CBS_RATE_2027;
+      const estimatedAdminCost = 4800;
+
+      let recommendation: "hybrid" | "unified" | "migrate";
+      let recommendationReason: string;
+      let urgency: "high" | "medium" | "low";
+
+      if (currentRegime !== "simples") {
+        recommendation = "migrate";
+        recommendationReason = `Você já está fora do Simples Nacional. No Lucro Presumido/Real, IBS e CBS já serão calculados no regime normal (não-cumulativo). Avalie se há oportunidade de aproveitar mais créditos de insumos.`;
+        urgency = "medium";
+      } else if (b2b >= 70) {
+        recommendation = "hybrid";
+        recommendationReason = `Com ${b2b}% de receita B2B, o regime híbrido é fortemente recomendado. Seus clientes empresas perderão o crédito integral de IBS/CBS se você ficar no Simples unificado — impactando sua competitividade a partir de 2027.`;
+        urgency = "high";
+      } else if (b2b >= 40) {
+        recommendation = "hybrid";
+        recommendationReason = `Com ${b2b}% de receita B2B, o regime híbrido provavelmente compensa. Analise se o custo administrativo adicional (≈R$${estimatedAdminCost.toLocaleString("pt-BR")}/ano) é menor que o valor dos créditos gerados para clientes.`;
+        urgency = "high";
+      } else {
+        recommendation = "unified";
+        recommendationReason = `Com ${b2b}% de receita B2B, a maioria dos seus clientes é consumidor final (B2C), que não aproveita crédito tributário. A complexidade do regime híbrido provavelmente não compensa para o seu perfil.`;
+        urgency = "low";
+      }
+
+      const netAnnualBenefit = creditValueToClients + creditOnInsumos - estimatedAdminCost - (splitPaymentMonthly * 0.12);
+
+      res.json({
+        recommendation,
+        recommendationReason,
+        urgency,
+        deadline: "Setembro de 2026",
+        metrics: {
+          creditValueToClients: creditValueToClients.toFixed(2),
+          creditOnInsumos: creditOnInsumos.toFixed(2),
+          splitPaymentMonthly: splitPaymentMonthly.toFixed(2),
+          estimatedAdminCost: estimatedAdminCost.toFixed(2),
+          netAnnualBenefit: netAnnualBenefit.toFixed(2),
+          b2bRevenue: b2bRevenue.toFixed(2),
+          b2cRevenue: b2cRevenue.toFixed(2),
+          ibsCbsRate: (IBS_CBS_RATE_2027 * 100).toFixed(2),
+        },
+        timeline: [
+          { date: "2026 (agora)", event: "Fase de testes — Simples dispensado de recolher IBS/CBS. Use para simular e decidir.", status: "current" },
+          { date: "Setembro/2026", event: "PRAZO FINAL para optar pelo Regime Híbrido e valer em 2027.", status: "deadline" },
+          { date: "2027", event: "CBS substitui PIS/Cofins. IPI zerado. Simples começa a destacar IBS/CBS.", status: "future" },
+          { date: "2029-2032", event: "IBS substitui ICMS/ISS progressivamente (alíquota IBS cresce de 10% a 100%).", status: "future" },
+          { date: "2033", event: "Extinção do sistema antigo. IVA Dual em plena vigência.", status: "future" },
+        ],
+      });
+    } catch (error) {
+      console.error("Reforma2026 assessment error:", error);
+      res.status(500).json({ message: "Erro ao calcular avaliação" });
+    }
+  });
+
   return httpServer;
 }

@@ -8,7 +8,8 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
-import { Building2, Plus, Trash2, Loader2 } from "lucide-react";
+import { Building2, Plus, Trash2, Loader2, Search } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 
 const STATES = ["AC","AL","AM","AP","BA","CE","DF","ES","GO","MA","MG","MS","MT","PA","PB","PE","PI","PR","RJ","RN","RO","RR","RS","SC","SE","SP","TO"];
 
@@ -16,10 +17,37 @@ export default function Empresas() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [cnpjLoading, setCnpjLoading] = useState(false);
+  const [cnpjInfo, setCnpjInfo] = useState<any>(null);
   const [form, setForm] = useState({
     name: "", cnpj: "", cnae: "", regime: "simples", state: "SP", sector: "services",
     monthlyRevenue: "", monthlyPayroll: "", monthlyExpenses: "",
   });
+
+  const handleCnpjLookup = async () => {
+    const digits = form.cnpj.replace(/\D/g, "");
+    if (digits.length !== 14) {
+      toast({ title: "CNPJ inválido", description: "Digite os 14 dígitos do CNPJ", variant: "destructive" });
+      return;
+    }
+    setCnpjLoading(true);
+    setCnpjInfo(null);
+    try {
+      const data = await api.lookupCnpj(digits);
+      setCnpjInfo(data);
+      setForm(prev => ({
+        ...prev,
+        name: data.razaoSocial || prev.name,
+        cnae: data.cnae || prev.cnae,
+        state: data.uf || prev.state,
+      }));
+      toast({ title: "CNPJ encontrado!", description: `${data.razaoSocial}${data.situacao ? ` — ${data.situacao}` : ""}` });
+    } catch (error: any) {
+      toast({ title: "CNPJ não encontrado", description: error.message, variant: "destructive" });
+    } finally {
+      setCnpjLoading(false);
+    }
+  };
 
   const { data: companies, isLoading } = useQuery({
     queryKey: ["companies"],
@@ -82,12 +110,43 @@ export default function Empresas() {
                   <Label>Razão Social *</Label>
                   <Input placeholder="Nome da empresa" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required data-testid="input-company-name" />
                 </div>
-                <div className="space-y-2">
+                <div className="space-y-2 col-span-2">
                   <Label>CNPJ *</Label>
-                  <Input placeholder="00.000.000/0000-00" value={form.cnpj} onChange={(e) => setForm({ ...form, cnpj: e.target.value })} required data-testid="input-company-cnpj" />
+                  <div className="flex gap-2">
+                    <Input
+                      placeholder="00.000.000/0000-00"
+                      value={form.cnpj}
+                      onChange={(e) => { setForm({ ...form, cnpj: e.target.value }); setCnpjInfo(null); }}
+                      required
+                      data-testid="input-company-cnpj"
+                      className="flex-1"
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={handleCnpjLookup}
+                      disabled={cnpjLoading || form.cnpj.replace(/\D/g, "").length !== 14}
+                      data-testid="button-lookup-cnpj"
+                      className="shrink-0"
+                    >
+                      {cnpjLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
+                      <span className="ml-2 hidden sm:inline">Consultar</span>
+                    </Button>
+                  </div>
+                  {cnpjInfo && (
+                    <div className="p-2 bg-emerald-50 dark:bg-emerald-950/20 rounded-lg border border-emerald-200 text-xs space-y-0.5">
+                      <p className="font-medium text-emerald-800 dark:text-emerald-300">{cnpjInfo.razaoSocial}</p>
+                      {cnpjInfo.cnaeDescricao && <p className="text-muted-foreground">CNAE {cnpjInfo.cnae}: {cnpjInfo.cnaeDescricao}</p>}
+                      <div className="flex gap-2 mt-1">
+                        <Badge variant="outline" className="text-xs">{cnpjInfo.municipio}/{cnpjInfo.uf}</Badge>
+                        {cnpjInfo.situacao && <Badge variant="outline" className="text-xs">{cnpjInfo.situacao}</Badge>}
+                        {cnpjInfo.porte && <Badge variant="outline" className="text-xs">{cnpjInfo.porte}</Badge>}
+                      </div>
+                    </div>
+                  )}
                 </div>
                 <div className="space-y-2">
-                  <Label>CNAE</Label>
+                  <Label>CNAE {cnpjInfo?.cnae && <span className="text-emerald-600 font-normal text-xs ml-1">(auto-preenchido)</span>}</Label>
                   <Input placeholder="Ex: 4712-1/00" value={form.cnae} onChange={(e) => setForm({ ...form, cnae: e.target.value })} data-testid="input-company-cnae" />
                 </div>
                 <div className="space-y-2">
